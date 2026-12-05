@@ -19,6 +19,8 @@ import { categoryRouter } from './modules/categories/category.routes.js';
 import { customerRouter } from './modules/customers/customer.routes.js';
 import { cashTransactionRouter } from './modules/cash-transactions/cash-transaction.routes.js';
 import { discountRouter } from './modules/discounts/discount.routes.js';
+import { expenseCategoryRouter } from './modules/expense-categories/expense-category.routes.js';
+import { expenseRouter } from './modules/expenses/expense.routes.js';
 import { goodsReceiptRouter } from './modules/goods-receipts/goods-receipt.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { heldSaleRouter } from './modules/held-sales/held-sale.routes.js';
@@ -30,6 +32,7 @@ import { purchaseOrderRouter } from './modules/purchase-orders/purchase-order.ro
 import { receiptRouter } from './modules/receipts/receipt.routes.js';
 import { refundRouter } from './modules/refunds/refund.routes.js';
 import { registerRouter } from './modules/registers/register.routes.js';
+import { reportRouter } from './modules/reports/report.routes.js';
 import { roleRouter } from './modules/roles/role.routes.js';
 import { saleRouter } from './modules/sales/sale.routes.js';
 import { settingRouter } from './modules/settings/setting.routes.js';
@@ -127,6 +130,9 @@ app.use('/api/v1/refunds', refundRouter);
 app.use('/api/v1/receipts', receiptRouter);
 app.use('/api/v1/cash-transactions', cashTransactionRouter);
 app.use('/api/v1/held-sales', heldSaleRouter);
+app.use('/api/v1/reports', reportRouter);
+app.use('/api/v1/expense-categories', expenseCategoryRouter);
+app.use('/api/v1/expenses', expenseRouter);
 
 const docsCsp = helmet.contentSecurityPolicy({
   directives: {

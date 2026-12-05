@@ -137,6 +137,7 @@ model Store {
   sales          Sale[]
   refunds        Refund[]
   heldSales      HeldSale[]
+  expenses       Expense[]
 
   @@index([name])
   @@map("stores")
@@ -179,6 +180,7 @@ model User {
   refunds          Refund[]          @relation("RefundCashier")
   cashTransactions CashTransaction[] @relation("CashTransactionCreatedBy")
   heldSales        HeldSale[]        @relation("HeldSaleCashier")
+  expenses         Expense[]         @relation("ExpenseCreatedBy")
 
   @@index([name])
   @@index([defaultStoreId])
@@ -868,6 +870,7 @@ model Sale {
   refunds      Refund[]
 
   @@index([storeId, soldAt])
+  @@index([storeId, status, soldAt])
   @@index([registerId])
   @@index([shiftId])
   @@index([cashierId])
@@ -947,6 +950,7 @@ model Payment {
 
   @@index([saleId])
   @@index([method])
+  @@index([method, status])
   @@index([status])
   @@map("payments")
 }
@@ -973,6 +977,7 @@ model Refund {
 
   @@index([saleId])
   @@index([storeId])
+  @@index([storeId, status, refundedAt])
   @@index([shiftId])
   @@index([status])
   @@index([createdAt])
@@ -1045,4 +1050,46 @@ model HeldSale {
   @@index([status])
   @@index([createdAt])
   @@map("held_sales")
+}
+
+model ExpenseCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  code        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  expenses Expense[]
+
+  @@index([name])
+  @@index([isActive])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id              String        @id @default(uuid()) @db.Uuid
+  expenseNumber   String        @unique
+  storeId         String        @db.Uuid
+  categoryId      String        @db.Uuid
+  paymentMethod   PaymentMethod
+  expenseDate     DateTime
+  description     String
+  referenceNumber String?
+  amount          Decimal       @db.Decimal(14, 2)
+  createdBy       String        @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  store         Store           @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdByUser User            @relation("ExpenseCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@index([storeId, expenseDate])
+  @@index([categoryId])
+  @@index([paymentMethod])
+  @@index([expenseDate])
+  @@map("expenses")
 }

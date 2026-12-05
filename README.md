@@ -18,6 +18,12 @@ stock is deducted, SALE movements are written and payments are recorded in the s
 transaction. Shift cash reconciliation is calculated from the recorded sales, refunds and cash
 movements.
 
+Phase 4 (reports and financial management) adds sales, product, category, profit, inventory,
+stock movement, payment, cashier, refund and daily reports plus expense categories and expenses.
+Reports use database aggregation, historical sale item cost/tax snapshots and the store's
+timezone for date boundaries. Financial summaries separate gross sales, refunds, net sales,
+cost of goods sold, gross profit, expenses and an estimated net profit.
+
 ## Requirements
 
 - Node.js 22.12+ (Node 24 LTS recommended; see `.nvmrc`)
@@ -272,6 +278,28 @@ endpoints add `meta`). Errors use:
 | PATCH  | `/api/v1/held-sales/:id`                | Bearer JWT | Update a held sale                        |
 | POST   | `/api/v1/held-sales/:id/resume`         | Bearer JWT | Resume a held sale                        |
 | POST   | `/api/v1/held-sales/:id/cancel`         | Bearer JWT | Cancel a held sale                        |
+| GET    | `/api/v1/reports/sales`                 | Bearer JWT | Sales report                              |
+| GET    | `/api/v1/reports/products`              | Bearer JWT | Product sales report                      |
+| GET    | `/api/v1/reports/categories`            | Bearer JWT | Category sales report                     |
+| GET    | `/api/v1/reports/profit`                | Bearer JWT | Profit report                             |
+| GET    | `/api/v1/reports/inventory`             | Bearer JWT | Inventory valuation report                |
+| GET    | `/api/v1/reports/stock-movements`       | Bearer JWT | Stock movement report                     |
+| GET    | `/api/v1/reports/payments`              | Bearer JWT | Payment method report                     |
+| GET    | `/api/v1/reports/cashiers`              | Bearer JWT | Cashier performance report                |
+| GET    | `/api/v1/reports/refunds`               | Bearer JWT | Refund report                             |
+| GET    | `/api/v1/reports/daily-sales`           | Bearer JWT | Daily sales by store                      |
+| GET    | `/api/v1/reports/financial-summary`     | Bearer JWT | Financial summary                         |
+| GET    | `/api/v1/reports/daily-summary`         | Bearer JWT | Daily financial summary                   |
+| GET    | `/api/v1/expense-categories`            | Bearer JWT | List expense categories                   |
+| POST   | `/api/v1/expense-categories`            | Bearer JWT | Create expense category                   |
+| GET    | `/api/v1/expense-categories/:id`        | Bearer JWT | Expense category detail                   |
+| PATCH  | `/api/v1/expense-categories/:id`        | Bearer JWT | Update expense category                   |
+| DELETE | `/api/v1/expense-categories/:id`        | Bearer JWT | Delete an unused expense category         |
+| GET    | `/api/v1/expenses`                      | Bearer JWT | List expenses                             |
+| POST   | `/api/v1/expenses`                      | Bearer JWT | Create expense                            |
+| GET    | `/api/v1/expenses/:id`                  | Bearer JWT | Expense detail                            |
+| PATCH  | `/api/v1/expenses/:id`                  | Bearer JWT | Update expense                            |
+| DELETE | `/api/v1/expenses/:id`                  | Bearer JWT | Delete expense                            |
 
 List endpoints support `page`, `limit`, `search`, `sortOrder` and module-specific filters.
 `sortBy` is restricted to an allowlist per module. Swagger UI documents the available fields.
@@ -306,12 +334,17 @@ can open and close their own shifts, sell, take payments, apply allowed discount
 and record cash movements. Voiding sales and completing refunds require manager-level
 permissions. A cashier cannot access another cashier's held sale unless they have
 `sales.view_all`.
+
+Phase 4 adds `reports.view`, `reports.profit.view`, and `expenses.view`, `expenses.create`,
+`expenses.update`, `expenses.delete`. General reports use `reports.view`; profit, cost of goods,
+financial summaries and daily financial summaries require `reports.profit.view`. Expense
+management uses the `expenses.*` permissions and stays store-scoped.
 Store-level access is enforced for store reads/writes, user management, store settings, the
-audit log, every inventory document and every POS document. Register ownership and shift
-ownership are also validated. Users with `stores.manage` can access every store; other users are
-limited to their assigned stores. SUPER_ADMIN bypasses permission checks. System roles cannot be
-deleted, role assignment cannot grant permissions the actor does not possess, and the last active
-administrator cannot be deleted, deactivated or demoted.
+audit log, every inventory document, every POS document and every report or expense. Register
+ownership and shift ownership are also validated. Users with `stores.manage` can access every
+store; other users are limited to their assigned stores. SUPER_ADMIN bypasses permission checks.
+System roles cannot be deleted, role assignment cannot grant permissions the actor does not
+possess, and the last active administrator cannot be deleted, deactivated or demoted.
 
 ## Testing
 
@@ -333,7 +366,10 @@ transitions and concurrent stock reductions. Phase 3 tests cover register author
 and closing shifts, duplicate open shifts, tax and discount calculations, split payments, cash
 change, insufficient stock, sale idempotency, partial and full refunds, damaged returns without
 restocking, duplicate refund prevention, sale voiding, receipts, cash in/out, held sale access
-and unauthorized operations. Override the test database with `TEST_DATABASE_URL`.
+and unauthorized operations. Phase 4 tests cover sales/refund totals, date filters, historical
+profit and cost of goods calculations, payment summaries, inventory valuation, stock movement
+totals, cashier performance, expense CRUD, daily financial summaries, report permissions and
+store-level access. Override the test database with `TEST_DATABASE_URL`.
 
 ## Scripts
 
@@ -370,6 +406,8 @@ src/
     categories/     hierarchical categories
     customers/      customer records
     discounts/      sale and item discounts
+    expense-categories/ expense category catalog
+    expenses/       store expense records
     goods-receipts/ receiving stock against purchase orders
     health/         liveness and readiness endpoints
     held-sales/     temporarily held carts
@@ -382,6 +420,7 @@ src/
     receipts/       sale receipts
     refunds/        refunds and returns
     registers/      POS registers
+    reports/        sales, inventory, profit and financial reports
     roles/          roles and role permissions
     sales/          sales, checkout and voiding
     settings/       global and store settings
@@ -401,7 +440,7 @@ src/
   app.ts            Express app assembly
   server.ts         process startup and graceful shutdown
 prisma/
-  schema.prisma     Phase 1, Phase 2 and Phase 3 data model
+  schema.prisma     Phase 1, Phase 2, Phase 3 and Phase 4 data model
   migrations/       committed SQL migrations (including data-preserving upgrades)
   seed.ts           idempotent seed for roles, permissions, admin and defaults
 prisma.config.ts    Prisma CLI configuration (datasource, migrations, seed)
@@ -486,6 +525,31 @@ does not generate or seed automatically during `migrate dev`; run each step expl
 - **Receipts**: receipts are generated as printer-friendly JSON from the immutable sale record.
   The receipt footer uses `receipt.footer` with store-level override support. Retrieval does not
   modify the sale; reprinting requires `receipts.reprint`.
+- **Reporting data**: report endpoints are read-only and use database aggregation and grouping.
+  Dates are stored in UTC; `from`/`to` are interpreted as local calendar dates using the
+  store's effective `app.timezone` setting. When a report is not scoped to one store, the global
+  `app.timezone` setting is used for cross-store date grouping. Sale item rows preserve historical
+  product name, SKU, price, cost, tax rate and discount snapshots, and reports use those snapshots
+  rather than current product settings.
+- **Financial calculations**: gross sales are the sum of completed (including partially/fully
+  refunded) sale totals; voided and draft sales are excluded. Refunds are completed refund
+  records. Net sales are gross sales minus refunds. Revenue excluding tax is net sales minus net
+  tax (sale tax minus the proportional tax on refunded items). COGS uses sale item cost snapshots
+  and is reduced only for refunded items marked `restock = true`; damaged returns keep their
+  cost as a loss. Gross profit is revenue excluding tax minus COGS. Net profit estimate is gross
+  profit minus expenses. Discounts are already embedded in line totals and are not subtracted a
+  second time.
+- **Inventory valuation**: the inventory report values current quantities at the current product
+  cost. It is a current-value report, not a historical profit calculation.
+- **Expenses**: expense categories are global; expenses are store-scoped and record category,
+  payment method, date, description, optional reference, amount and the recording user. A
+  date-only expense is converted to UTC using the store timezone. Expense categories in use
+  cannot be deleted.
+- **Daily financial summary**: groups sales, payment methods, refunds, expenses, cash in/out and
+  shift opening cash by local calendar day and store. Expected cash balance is opening cash for
+  shifts opened that day plus cash sales minus sale change plus cash in minus cash out minus cash
+  refunds. It covers that day's shift activity and does not carry forward cash balances from
+  earlier days. Summary generation never modifies historical transactions.
 - **Errors**: thrown `AppError`s and Zod errors are converted centrally. Unexpected errors return
   a generic message; stack traces are never sent to clients.
 - **Logging**: Pino redacts authorization headers, cookies, passwords and tokens.

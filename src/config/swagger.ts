@@ -1223,6 +1223,239 @@ const resourceSchemas = {
       ...timestamps,
     },
   },
+  SalesReport: {
+    type: 'object',
+    properties: {
+      grossSales: scalar('string'),
+      transactionCount: scalar('integer'),
+      discounts: scalar('string'),
+      taxes: scalar('string'),
+      refunds: scalar('string'),
+      refundCount: scalar('integer'),
+      netSales: scalar('string'),
+    },
+  },
+  ProductSalesRow: {
+    type: 'object',
+    properties: {
+      productId: scalar('string', { format: 'uuid' }),
+      productName: scalar('string'),
+      sku: scalar('string'),
+      categoryId: scalar('string', { format: 'uuid', nullable: true }),
+      categoryName: scalar('string', { nullable: true }),
+      quantitySold: scalar('string'),
+      quantityRefunded: scalar('string'),
+      netQuantity: scalar('string'),
+      grossRevenue: scalar('string'),
+      refundAmount: scalar('string'),
+      netRevenue: scalar('string'),
+      revenueExcludingTax: scalar('string'),
+      cogs: scalar('string'),
+      grossProfit: scalar('string'),
+    },
+  },
+  CategorySalesReport: {
+    type: 'object',
+    properties: {
+      categoryId: scalar('string', { format: 'uuid' }),
+      categoryName: scalar('string'),
+      categoryCode: scalar('string'),
+      quantitySold: scalar('string'),
+      quantityRefunded: scalar('string'),
+      grossRevenue: scalar('string'),
+      refundAmount: scalar('string'),
+      netRevenue: scalar('string'),
+      revenueExcludingTax: scalar('string'),
+      cogs: scalar('string'),
+      grossProfit: scalar('string'),
+    },
+  },
+  ProfitReport: {
+    type: 'object',
+    properties: {
+      grossRevenue: scalar('string'),
+      refunds: scalar('string'),
+      taxes: scalar('string'),
+      revenueExcludingTax: scalar('string'),
+      cogs: scalar('string'),
+      grossProfit: scalar('string'),
+    },
+  },
+  InventoryReportRow: {
+    type: 'object',
+    properties: {
+      stockId: scalar('string', { format: 'uuid' }),
+      warehouse: { type: 'object', additionalProperties: true },
+      product: { type: 'object', additionalProperties: true },
+      quantity: scalar('string'),
+      reservedQuantity: scalar('string'),
+      availableQuantity: scalar('string'),
+      unitCost: scalar('string'),
+      stockValue: scalar('string'),
+      lowStock: scalar('boolean'),
+    },
+  },
+  StockMovementReport: {
+    type: 'object',
+    properties: {
+      byType: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      totals: { type: 'object', additionalProperties: true },
+    },
+  },
+  PaymentReport: {
+    type: 'object',
+    properties: {
+      method: scalar('string'),
+      payments: scalar('string'),
+      paymentCount: scalar('integer'),
+      refunds: scalar('string'),
+      refundCount: scalar('integer'),
+      net: scalar('string'),
+    },
+  },
+  CashierReport: {
+    type: 'object',
+    properties: {
+      cashierId: scalar('string', { format: 'uuid' }),
+      name: scalar('string'),
+      username: scalar('string'),
+      transactions: scalar('integer'),
+      grossSales: scalar('string'),
+      discounts: scalar('string'),
+      taxes: scalar('string'),
+      cashReceived: scalar('string'),
+      cashChange: scalar('string'),
+      cashRefunds: scalar('string'),
+      netCash: scalar('string'),
+      refunds: scalar('string'),
+      refundCount: scalar('integer'),
+      shiftCount: scalar('integer'),
+      expectedCash: scalar('string'),
+      actualCash: scalar('string'),
+      cashDifference: scalar('string'),
+    },
+  },
+  RefundReport: {
+    type: 'object',
+    properties: {
+      refunds: scalar('string'),
+      refundCount: scalar('integer'),
+      byReason: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      byProduct: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    },
+  },
+  DailySalesReport: {
+    type: 'object',
+    properties: {
+      storeId: scalar('string', { format: 'uuid' }),
+      storeName: scalar('string'),
+      date: scalar('string', { example: '2026-01-15' }),
+      transactions: scalar('integer'),
+      grossSales: scalar('string'),
+      discounts: scalar('string'),
+      taxes: scalar('string'),
+      refunds: scalar('string'),
+      refundCount: scalar('integer'),
+      netSales: scalar('string'),
+    },
+  },
+  FinancialSummary: {
+    type: 'object',
+    properties: {
+      grossSales: scalar('string'),
+      discounts: scalar('string'),
+      taxes: scalar('string'),
+      refunds: scalar('string'),
+      netSales: scalar('string'),
+      revenueExcludingTax: scalar('string'),
+      cogs: scalar('string'),
+      grossProfit: scalar('string'),
+      expenses: scalar('string'),
+      netProfit: scalar('string'),
+    },
+  },
+  DailyFinancialSummaryReport: {
+    type: 'object',
+    properties: {
+      storeId: scalar('string', { format: 'uuid' }),
+      storeName: scalar('string'),
+      date: scalar('string', { example: '2026-01-15' }),
+      transactions: scalar('integer'),
+      totalSales: scalar('string'),
+      cashSales: scalar('string'),
+      cardSales: scalar('string'),
+      qrBankSales: scalar('string'),
+      otherSales: scalar('string'),
+      discounts: scalar('string'),
+      taxes: scalar('string'),
+      refunds: scalar('string'),
+      netSales: scalar('string'),
+      expenses: scalar('string'),
+      cashIn: scalar('string'),
+      cashOut: scalar('string'),
+      openingCash: scalar('string'),
+      expectedCashBalance: scalar('string'),
+      cogs: scalar('string'),
+      grossProfit: scalar('string'),
+      netProfit: scalar('string'),
+    },
+  },
+  ExpenseCategoryInput: {
+    type: 'object',
+    required: ['name', 'code'],
+    properties: {
+      name: scalar('string', { maxLength: 150 }),
+      code: scalar('string', { maxLength: 50 }),
+      description: nullableString(2000),
+      isActive: scalar('boolean'),
+    },
+  },
+  ExpenseCategory: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      name: scalar('string'),
+      code: scalar('string'),
+      description: nullableString(2000),
+      isActive: scalar('boolean'),
+      ...timestamps,
+    },
+  },
+  ExpenseInput: {
+    type: 'object',
+    required: ['storeId', 'categoryId', 'paymentMethod', 'expenseDate', 'description', 'amount'],
+    properties: {
+      storeId: scalar('string', { format: 'uuid' }),
+      categoryId: scalar('string', { format: 'uuid' }),
+      paymentMethod: scalar('string', {
+        enum: ['CASH', 'CARD', 'BANK_TRANSFER', 'QR_PAYMENT', 'OTHER'],
+      }),
+      expenseDate: scalar('string', { example: '2026-01-15' }),
+      description: scalar('string', { maxLength: 1000 }),
+      referenceNumber: nullableString(100),
+      amount: scalar('string', { example: '125.00' }),
+    },
+  },
+  Expense: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      expenseNumber: scalar('string'),
+      storeId: scalar('string', { format: 'uuid' }),
+      categoryId: scalar('string', { format: 'uuid' }),
+      paymentMethod: scalar('string', {
+        enum: ['CASH', 'CARD', 'BANK_TRANSFER', 'QR_PAYMENT', 'OTHER'],
+      }),
+      expenseDate: scalar('string', { format: 'date-time' }),
+      description: scalar('string'),
+      referenceNumber: nullableString(100),
+      amount: scalar('string'),
+      createdBy: scalar('string', { format: 'uuid' }),
+      category: { $ref: '#/components/schemas/ExpenseCategory' },
+      store: { $ref: '#/components/schemas/StoreRef' },
+      ...timestamps,
+    },
+  },
 };
 
 const inventoryPathParameters = {
@@ -1994,13 +2227,238 @@ const posPaths = {
   ),
 };
 
+const reportCommonParameters = [
+  { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'cashierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'registerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+  { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+];
+
+const reportPaths = {
+  '/api/v1/reports/sales': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Sales report',
+      security: bearerSecurity,
+      parameters: reportCommonParameters,
+      responses: { 200: dataResponse('SalesReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/products': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Product sales report',
+      security: bearerSecurity,
+      parameters: [
+        ...reportCommonParameters,
+        { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ...listParameters,
+      ],
+      responses: { 200: listResponse('ProductSalesRow'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/categories': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Category sales report',
+      security: bearerSecurity,
+      parameters: [
+        ...reportCommonParameters,
+        { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+      ],
+      responses: { 200: dataResponse('CategorySalesReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/profit': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Profit report using historical sale item costs',
+      security: bearerSecurity,
+      parameters: [
+        ...reportCommonParameters,
+        { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+      ],
+      responses: { 200: dataResponse('ProfitReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/inventory': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Inventory valuation and low-stock report',
+      security: bearerSecurity,
+      parameters: [
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'lowStock', in: 'query', schema: { type: 'boolean' } },
+        { name: 'threshold', in: 'query', schema: { type: 'integer', minimum: 0 } },
+        ...listParameters,
+      ],
+      responses: { 200: listResponse('InventoryReportRow'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/stock-movements': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Stock movement report grouped by movement type',
+      security: bearerSecurity,
+      parameters: [
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'type',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: [
+              'PURCHASE',
+              'SALE',
+              'SALE_RETURN',
+              'PURCHASE_RETURN',
+              'TRANSFER_IN',
+              'TRANSFER_OUT',
+              'ADJUSTMENT_IN',
+              'ADJUSTMENT_OUT',
+              'OPENING_STOCK',
+              'STOCK_COUNT',
+            ],
+          },
+        },
+        { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+        { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+      ],
+      responses: { 200: dataResponse('StockMovementReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/payments': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Payments grouped by payment method',
+      security: bearerSecurity,
+      parameters: [
+        ...reportCommonParameters,
+        {
+          name: 'method',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['CASH', 'CARD', 'BANK_TRANSFER', 'QR_PAYMENT', 'OTHER'],
+          },
+        },
+      ],
+      responses: { 200: dataResponse('PaymentReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/cashiers': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Cashier performance report',
+      security: bearerSecurity,
+      parameters: [
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'cashierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+        { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+      ],
+      responses: { 200: dataResponse('CashierReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/refunds': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Refund report by reason and product',
+      security: bearerSecurity,
+      parameters: [
+        ...reportCommonParameters,
+        {
+          name: 'paymentMethod',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['CASH', 'CARD', 'BANK_TRANSFER', 'QR_PAYMENT', 'OTHER'],
+          },
+        },
+      ],
+      responses: { 200: dataResponse('RefundReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/daily-sales': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Daily sales report by store',
+      security: bearerSecurity,
+      parameters: [
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+        { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+      ],
+      responses: { 200: dataResponse('DailySalesReport'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/financial-summary': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Financial summary for a period',
+      security: bearerSecurity,
+      parameters: reportCommonParameters,
+      responses: { 200: dataResponse('FinancialSummary'), ...errorResponses },
+    },
+  },
+  '/api/v1/reports/daily-summary': {
+    get: {
+      tags: ['Reports'],
+      summary: 'Daily financial summary by store',
+      security: bearerSecurity,
+      parameters: [
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+        { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+      ],
+      responses: { 200: dataResponse('DailyFinancialSummaryReport'), ...errorResponses },
+    },
+  },
+  ...resourcePaths({
+    resource: 'expense-categories',
+    tag: 'Expense Categories',
+    name: 'expense categories',
+    schema: 'ExpenseCategory',
+    input: 'ExpenseCategoryInput',
+  }),
+  ...resourcePaths({
+    resource: 'expenses',
+    tag: 'Expenses',
+    name: 'expenses',
+    schema: 'Expense',
+    input: 'ExpenseInput',
+    extraListParameters: [
+      { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+      { name: 'categoryId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+      {
+        name: 'paymentMethod',
+        in: 'query',
+        schema: {
+          type: 'string',
+          enum: ['CASH', 'CARD', 'BANK_TRANSFER', 'QR_PAYMENT', 'OTHER'],
+        },
+      },
+      { name: 'from', in: 'query', schema: { type: 'string', example: '2026-01-01' } },
+      { name: 'to', in: 'query', schema: { type: 'string', example: '2026-01-31' } },
+    ],
+  }),
+};
+
 export const openApiDocument = {
   openapi: '3.0.3',
   info: {
     title: 'Coffee POS API',
-    version: '0.4.0',
+    version: '0.5.0',
     description:
-      'Backend API for the coffee shop point-of-sale system. Phase 1 covers core management, Phase 2 inventory, and Phase 3 POS operations: registers, shifts, sales, payments, discounts, refunds, receipts, cash movements and held sales.',
+      'Backend API for the coffee shop point-of-sale system. Phase 1 core management, Phase 2 inventory, Phase 3 POS operations, and Phase 4 reports and financial management including expenses and timezone-aware financial summaries.',
   },
   servers: [{ url: '/', description: 'Current host' }],
   tags: [
@@ -2036,6 +2494,9 @@ export const openApiDocument = {
     { name: 'Receipts', description: 'Sale receipt retrieval and reprinting' },
     { name: 'Cash Transactions', description: 'Cash in and cash out movements' },
     { name: 'Held Sales', description: 'Temporarily held carts' },
+    { name: 'Reports', description: 'Sales, inventory, profit and financial reports' },
+    { name: 'Expenses', description: 'Store expense records' },
+    { name: 'Expense Categories', description: 'Expense category catalog' },
   ],
   paths: {
     '/health': {
@@ -2379,6 +2840,7 @@ export const openApiDocument = {
     },
     ...inventoryPaths,
     ...posPaths,
+    ...reportPaths,
   },
   components: {
     securitySchemes: {
