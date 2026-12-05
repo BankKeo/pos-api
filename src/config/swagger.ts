@@ -522,15 +522,785 @@ const resourceSchemas = {
       createdAt: scalar('string', { format: 'date-time' }),
     },
   },
+  WarehouseInput: {
+    type: 'object',
+    required: ['storeId', 'name', 'code'],
+    properties: {
+      storeId: scalar('string', { format: 'uuid' }),
+      name: scalar('string', { maxLength: 150 }),
+      code: scalar('string', { maxLength: 50 }),
+      description: nullableString(2000),
+      address: nullableString(500),
+      isDefault: scalar('boolean'),
+      isActive: scalar('boolean'),
+    },
+  },
+  Warehouse: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      storeId: scalar('string', { format: 'uuid' }),
+      name: scalar('string'),
+      code: scalar('string'),
+      description: nullableString(2000),
+      address: nullableString(500),
+      isDefault: scalar('boolean'),
+      isActive: scalar('boolean'),
+      store: { $ref: '#/components/schemas/StoreRef' },
+      ...timestamps,
+    },
+  },
+  UserRef: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      name: scalar('string'),
+      username: scalar('string'),
+    },
+  },
+  Stock: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      productId: scalar('string', { format: 'uuid' }),
+      quantity: scalar('string', { example: '12.0000' }),
+      reservedQuantity: scalar('string', { example: '0.0000' }),
+      availableQuantity: scalar('string', { example: '12.0000' }),
+      product: { $ref: '#/components/schemas/Product' },
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      ...timestamps,
+    },
+  },
+  StockProductView: {
+    type: 'object',
+    properties: {
+      product: { $ref: '#/components/schemas/Product' },
+      stocks: { type: 'array', items: { $ref: '#/components/schemas/Stock' } },
+      totals: {
+        type: 'object',
+        properties: {
+          quantity: scalar('string'),
+          reservedQuantity: scalar('string'),
+          availableQuantity: scalar('string'),
+        },
+      },
+    },
+  },
+  StockMovement: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      productId: scalar('string', { format: 'uuid' }),
+      type: scalar('string', {
+        enum: [
+          'PURCHASE',
+          'SALE',
+          'SALE_RETURN',
+          'PURCHASE_RETURN',
+          'TRANSFER_IN',
+          'TRANSFER_OUT',
+          'ADJUSTMENT_IN',
+          'ADJUSTMENT_OUT',
+          'OPENING_STOCK',
+          'STOCK_COUNT',
+        ],
+      }),
+      quantity: scalar('string', { example: '-2.0000' }),
+      beforeQuantity: scalar('string', { example: '15.0000' }),
+      afterQuantity: scalar('string', { example: '13.0000' }),
+      referenceType: nullableString(50),
+      referenceId: nullableString(100),
+      note: nullableString(2000),
+      createdBy: scalar('string', { format: 'uuid' }),
+      user: { $ref: '#/components/schemas/UserRef' },
+      product: { $ref: '#/components/schemas/Product' },
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      createdAt: scalar('string', { format: 'date-time' }),
+    },
+  },
+  StockAdjustmentInput: {
+    type: 'object',
+    required: ['warehouseId', 'reason', 'items'],
+    properties: {
+      warehouseId: scalar('string', { format: 'uuid' }),
+      reason: scalar('string', { maxLength: 500 }),
+      note: nullableString(2000),
+      items: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['productId', 'countedQuantity'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            countedQuantity: scalar('string', { example: '12' }),
+            unitCost: scalar('string', { example: '2.50' }),
+          },
+        },
+      },
+    },
+  },
+  StockAdjustmentUpdate: {
+    type: 'object',
+    properties: {
+      reason: scalar('string', { maxLength: 500 }),
+      note: nullableString(2000),
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    },
+  },
+  StockAdjustment: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      adjustmentNumber: scalar('string'),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      reason: scalar('string'),
+      note: nullableString(2000),
+      status: scalar('string', { enum: ['DRAFT', 'APPROVED', 'CANCELLED'] }),
+      createdBy: scalar('string', { format: 'uuid' }),
+      approvedBy: scalar('string', { format: 'uuid', nullable: true }),
+      approvedAt: scalar('string', { format: 'date-time', nullable: true }),
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      ...timestamps,
+    },
+  },
+  PurchaseOrderInput: {
+    type: 'object',
+    required: ['storeId', 'supplierId', 'warehouseId', 'items'],
+    properties: {
+      storeId: scalar('string', { format: 'uuid' }),
+      supplierId: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      orderDate: scalar('string', { format: 'date-time' }),
+      expectedDate: scalar('string', { format: 'date-time', nullable: true }),
+      note: nullableString(2000),
+      items: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['productId', 'quantity', 'unitCost'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            quantity: scalar('string', { example: '10' }),
+            unitCost: scalar('string', { example: '2.50' }),
+            discountAmount: scalar('string', { example: '0.50' }),
+            taxAmount: scalar('string', { example: '0.25' }),
+          },
+        },
+      },
+    },
+  },
+  PurchaseOrderUpdate: {
+    type: 'object',
+    properties: {
+      supplierId: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      orderDate: scalar('string', { format: 'date-time' }),
+      expectedDate: scalar('string', { format: 'date-time', nullable: true }),
+      note: nullableString(2000),
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    },
+  },
+  PurchaseOrder: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      orderNumber: scalar('string'),
+      storeId: scalar('string', { format: 'uuid' }),
+      supplierId: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      orderDate: scalar('string', { format: 'date-time' }),
+      expectedDate: scalar('string', { format: 'date-time', nullable: true }),
+      status: scalar('string', {
+        enum: ['DRAFT', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
+      }),
+      subtotal: scalar('string'),
+      discountAmount: scalar('string'),
+      taxAmount: scalar('string'),
+      totalAmount: scalar('string'),
+      note: nullableString(2000),
+      createdBy: scalar('string', { format: 'uuid' }),
+      approvedBy: scalar('string', { format: 'uuid', nullable: true }),
+      store: { $ref: '#/components/schemas/StoreRef' },
+      supplier: { $ref: '#/components/schemas/Supplier' },
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      ...timestamps,
+    },
+  },
+  GoodsReceiptInput: {
+    type: 'object',
+    required: ['purchaseOrderId', 'items'],
+    properties: {
+      purchaseOrderId: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      receiptDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      items: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['productId', 'receivedQuantity'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            receivedQuantity: scalar('string', { example: '6' }),
+            unitCost: scalar('string', { example: '2.50' }),
+          },
+        },
+      },
+    },
+  },
+  GoodsReceipt: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      receiptNumber: scalar('string'),
+      purchaseOrderId: scalar('string', { format: 'uuid' }),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      supplierId: scalar('string', { format: 'uuid' }),
+      receiptDate: scalar('string', { format: 'date-time' }),
+      status: scalar('string', { enum: ['DRAFT', 'COMPLETED', 'CANCELLED'] }),
+      note: nullableString(2000),
+      receivedBy: scalar('string', { format: 'uuid' }),
+      purchaseOrder: { $ref: '#/components/schemas/PurchaseOrder' },
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      supplier: { $ref: '#/components/schemas/Supplier' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      createdAt: scalar('string', { format: 'date-time' }),
+    },
+  },
+  StockTransferInput: {
+    type: 'object',
+    required: ['fromWarehouseId', 'toWarehouseId', 'items'],
+    properties: {
+      fromWarehouseId: scalar('string', { format: 'uuid' }),
+      toWarehouseId: scalar('string', { format: 'uuid' }),
+      transferDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      items: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          required: ['productId', 'quantity'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            quantity: scalar('string', { example: '7' }),
+          },
+        },
+      },
+    },
+  },
+  StockTransfer: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      transferNumber: scalar('string'),
+      fromWarehouseId: scalar('string', { format: 'uuid' }),
+      toWarehouseId: scalar('string', { format: 'uuid' }),
+      status: scalar('string', {
+        enum: ['DRAFT', 'APPROVED', 'IN_TRANSIT', 'COMPLETED', 'CANCELLED'],
+      }),
+      transferDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      createdBy: scalar('string', { format: 'uuid' }),
+      approvedBy: scalar('string', { format: 'uuid', nullable: true }),
+      fromWarehouse: { $ref: '#/components/schemas/Warehouse' },
+      toWarehouse: { $ref: '#/components/schemas/Warehouse' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      ...timestamps,
+    },
+  },
+  StockCountInput: {
+    type: 'object',
+    required: ['warehouseId'],
+    properties: {
+      warehouseId: scalar('string', { format: 'uuid' }),
+      countDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      status: scalar('string', { enum: ['DRAFT', 'IN_PROGRESS'] }),
+      items: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['productId'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            countedQuantity: scalar('string', { nullable: true }),
+          },
+        },
+      },
+    },
+  },
+  StockCountUpdate: {
+    type: 'object',
+    properties: {
+      countDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      status: scalar('string', { enum: ['DRAFT', 'IN_PROGRESS'] }),
+      items: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['productId', 'countedQuantity'],
+          properties: {
+            productId: scalar('string', { format: 'uuid' }),
+            countedQuantity: scalar('string', { nullable: true }),
+          },
+        },
+      },
+    },
+  },
+  StockCount: {
+    type: 'object',
+    properties: {
+      id: scalar('string', { format: 'uuid' }),
+      countNumber: scalar('string'),
+      warehouseId: scalar('string', { format: 'uuid' }),
+      status: scalar('string', {
+        enum: ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+      }),
+      countDate: scalar('string', { format: 'date-time' }),
+      note: nullableString(2000),
+      createdBy: scalar('string', { format: 'uuid' }),
+      approvedBy: scalar('string', { format: 'uuid', nullable: true }),
+      warehouse: { $ref: '#/components/schemas/Warehouse' },
+      items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      ...timestamps,
+    },
+  },
+};
+
+const inventoryPathParameters = {
+  productId: {
+    name: 'productId',
+    in: 'path',
+    required: true,
+    schema: { type: 'string', format: 'uuid' },
+  },
+  warehouseId: {
+    name: 'warehouseId',
+    in: 'path',
+    required: true,
+    schema: { type: 'string', format: 'uuid' },
+  },
+};
+
+const inventoryListParameters = [
+  ...listParameters,
+  { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+  { name: 'lowStock', in: 'query', schema: { type: 'boolean' } },
+  { name: 'threshold', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1000000 } },
+];
+
+const bodyOf = (schema: string) => ({
+  required: true,
+  content: { 'application/json': { schema: { $ref: `#/components/schemas/${schema}` } } },
+});
+
+function inventoryActionPath(
+  base: string,
+  action: string,
+  tag: string,
+  summary: string,
+  schema: string,
+) {
+  return {
+    [`${base}/{id}/${action}`]: {
+      post: {
+        tags: [tag],
+        summary,
+        security: bearerSecurity,
+        parameters: [idParameter],
+        responses: { 200: dataResponse(schema), ...errorResponses },
+      },
+    },
+  };
+}
+
+const inventoryPaths = {
+  ...resourcePaths({
+    resource: 'warehouses',
+    tag: 'Warehouses',
+    name: 'warehouses',
+    schema: 'Warehouse',
+    input: 'WarehouseInput',
+    activate: true,
+    extraListParameters: [
+      { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+      { name: 'isDefault', in: 'query', schema: { type: 'boolean' } },
+    ],
+  }),
+  '/api/v1/inventory': {
+    get: {
+      tags: ['Inventory'],
+      summary: 'List stock balances',
+      security: bearerSecurity,
+      parameters: inventoryListParameters,
+      responses: { 200: listResponse('Stock'), ...errorResponses },
+    },
+  },
+  '/api/v1/inventory/low-stock': {
+    get: {
+      tags: ['Inventory'],
+      summary: 'List stock balances at or below the low-stock threshold',
+      security: bearerSecurity,
+      parameters: inventoryListParameters,
+      responses: { 200: listResponse('Stock'), ...errorResponses },
+    },
+  },
+  '/api/v1/inventory/warehouse/{warehouseId}': {
+    get: {
+      tags: ['Inventory'],
+      summary: 'List stock balances for a warehouse',
+      security: bearerSecurity,
+      parameters: [inventoryPathParameters.warehouseId, ...inventoryListParameters],
+      responses: { 200: listResponse('Stock'), ...errorResponses },
+    },
+  },
+  '/api/v1/inventory/{productId}': {
+    get: {
+      tags: ['Inventory'],
+      summary: 'Get stock balances for a product across accessible warehouses',
+      security: bearerSecurity,
+      parameters: [inventoryPathParameters.productId],
+      responses: { 200: dataResponse('StockProductView'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-movements': {
+    get: {
+      tags: ['Stock Movements'],
+      summary: 'List stock movements',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'productId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'type',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: [
+              'PURCHASE',
+              'SALE',
+              'SALE_RETURN',
+              'PURCHASE_RETURN',
+              'TRANSFER_IN',
+              'TRANSFER_OUT',
+              'ADJUSTMENT_IN',
+              'ADJUSTMENT_OUT',
+              'OPENING_STOCK',
+              'STOCK_COUNT',
+            ],
+          },
+        },
+        { name: 'referenceType', in: 'query', schema: { type: 'string' } },
+        { name: 'referenceId', in: 'query', schema: { type: 'string' } },
+        { name: 'createdFrom', in: 'query', schema: { type: 'string', format: 'date-time' } },
+        { name: 'createdTo', in: 'query', schema: { type: 'string', format: 'date-time' } },
+      ],
+      responses: { 200: listResponse('StockMovement'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-movements/{id}': {
+    get: {
+      tags: ['Stock Movements'],
+      summary: 'Get a stock movement',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('StockMovement'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-adjustments': {
+    get: {
+      tags: ['Stock Adjustments'],
+      summary: 'List stock adjustments',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'status',
+          in: 'query',
+          schema: { type: 'string', enum: ['DRAFT', 'APPROVED', 'CANCELLED'] },
+        },
+      ],
+      responses: { 200: listResponse('StockAdjustment'), ...errorResponses },
+    },
+    post: {
+      tags: ['Stock Adjustments'],
+      summary: 'Create a stock adjustment draft',
+      security: bearerSecurity,
+      requestBody: bodyOf('StockAdjustmentInput'),
+      responses: { 201: dataResponse('StockAdjustment'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-adjustments/{id}': {
+    get: {
+      tags: ['Stock Adjustments'],
+      summary: 'Get a stock adjustment',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('StockAdjustment'), ...errorResponses },
+    },
+    patch: {
+      tags: ['Stock Adjustments'],
+      summary: 'Update a draft stock adjustment',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      requestBody: bodyOf('StockAdjustmentUpdate'),
+      responses: { 200: dataResponse('StockAdjustment'), ...errorResponses },
+    },
+  },
+  ...inventoryActionPath(
+    '/api/v1/stock-adjustments',
+    'approve',
+    'Stock Adjustments',
+    'Approve a stock adjustment and apply the differences',
+    'StockAdjustment',
+  ),
+  ...inventoryActionPath(
+    '/api/v1/stock-adjustments',
+    'cancel',
+    'Stock Adjustments',
+    'Cancel a draft stock adjustment',
+    'StockAdjustment',
+  ),
+  '/api/v1/purchase-orders': {
+    get: {
+      tags: ['Purchase Orders'],
+      summary: 'List purchase orders',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'supplierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'status',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['DRAFT', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'],
+          },
+        },
+      ],
+      responses: { 200: listResponse('PurchaseOrder'), ...errorResponses },
+    },
+    post: {
+      tags: ['Purchase Orders'],
+      summary: 'Create a purchase order draft',
+      security: bearerSecurity,
+      requestBody: bodyOf('PurchaseOrderInput'),
+      responses: { 201: dataResponse('PurchaseOrder'), ...errorResponses },
+    },
+  },
+  '/api/v1/purchase-orders/{id}': {
+    get: {
+      tags: ['Purchase Orders'],
+      summary: 'Get a purchase order',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('PurchaseOrder'), ...errorResponses },
+    },
+    patch: {
+      tags: ['Purchase Orders'],
+      summary: 'Update a draft purchase order',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      requestBody: bodyOf('PurchaseOrderUpdate'),
+      responses: { 200: dataResponse('PurchaseOrder'), ...errorResponses },
+    },
+  },
+  ...inventoryActionPath(
+    '/api/v1/purchase-orders',
+    'approve',
+    'Purchase Orders',
+    'Approve a purchase order',
+    'PurchaseOrder',
+  ),
+  ...inventoryActionPath(
+    '/api/v1/purchase-orders',
+    'cancel',
+    'Purchase Orders',
+    'Cancel a purchase order',
+    'PurchaseOrder',
+  ),
+  '/api/v1/goods-receipts': {
+    get: {
+      tags: ['Goods Receipts'],
+      summary: 'List goods receipts',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'purchaseOrderId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'supplierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'status',
+          in: 'query',
+          schema: { type: 'string', enum: ['DRAFT', 'COMPLETED', 'CANCELLED'] },
+        },
+      ],
+      responses: { 200: listResponse('GoodsReceipt'), ...errorResponses },
+    },
+    post: {
+      tags: ['Goods Receipts'],
+      summary: 'Create a goods receipt draft',
+      security: bearerSecurity,
+      requestBody: bodyOf('GoodsReceiptInput'),
+      responses: { 201: dataResponse('GoodsReceipt'), ...errorResponses },
+    },
+  },
+  '/api/v1/goods-receipts/{id}': {
+    get: {
+      tags: ['Goods Receipts'],
+      summary: 'Get a goods receipt',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('GoodsReceipt'), ...errorResponses },
+    },
+  },
+  ...inventoryActionPath(
+    '/api/v1/goods-receipts',
+    'complete',
+    'Goods Receipts',
+    'Complete a goods receipt and increase stock',
+    'GoodsReceipt',
+  ),
+  '/api/v1/stock-transfers': {
+    get: {
+      tags: ['Stock Transfers'],
+      summary: 'List stock transfers',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'fromWarehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'toWarehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'status',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['DRAFT', 'APPROVED', 'IN_TRANSIT', 'COMPLETED', 'CANCELLED'],
+          },
+        },
+      ],
+      responses: { 200: listResponse('StockTransfer'), ...errorResponses },
+    },
+    post: {
+      tags: ['Stock Transfers'],
+      summary: 'Create a stock transfer draft',
+      security: bearerSecurity,
+      requestBody: bodyOf('StockTransferInput'),
+      responses: { 201: dataResponse('StockTransfer'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-transfers/{id}': {
+    get: {
+      tags: ['Stock Transfers'],
+      summary: 'Get a stock transfer',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('StockTransfer'), ...errorResponses },
+    },
+  },
+  ...inventoryActionPath(
+    '/api/v1/stock-transfers',
+    'approve',
+    'Stock Transfers',
+    'Approve a stock transfer',
+    'StockTransfer',
+  ),
+  ...inventoryActionPath(
+    '/api/v1/stock-transfers',
+    'complete',
+    'Stock Transfers',
+    'Complete a stock transfer and move stock atomically',
+    'StockTransfer',
+  ),
+  ...inventoryActionPath(
+    '/api/v1/stock-transfers',
+    'cancel',
+    'Stock Transfers',
+    'Cancel a stock transfer',
+    'StockTransfer',
+  ),
+  '/api/v1/stock-counts': {
+    get: {
+      tags: ['Stock Counts'],
+      summary: 'List stock counts',
+      security: bearerSecurity,
+      parameters: [
+        ...listParameters,
+        { name: 'warehouseId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        {
+          name: 'status',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['DRAFT', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+          },
+        },
+      ],
+      responses: { 200: listResponse('StockCount'), ...errorResponses },
+    },
+    post: {
+      tags: ['Stock Counts'],
+      summary: 'Start a stock count and snapshot system quantities',
+      security: bearerSecurity,
+      requestBody: bodyOf('StockCountInput'),
+      responses: { 201: dataResponse('StockCount'), ...errorResponses },
+    },
+  },
+  '/api/v1/stock-counts/{id}': {
+    get: {
+      tags: ['Stock Counts'],
+      summary: 'Get a stock count',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      responses: { 200: dataResponse('StockCount'), ...errorResponses },
+    },
+    patch: {
+      tags: ['Stock Counts'],
+      summary: 'Record counted quantities on an open stock count',
+      security: bearerSecurity,
+      parameters: [idParameter],
+      requestBody: bodyOf('StockCountUpdate'),
+      responses: { 200: dataResponse('StockCount'), ...errorResponses },
+    },
+  },
+  ...inventoryActionPath(
+    '/api/v1/stock-counts',
+    'approve',
+    'Stock Counts',
+    'Approve a stock count and apply the differences',
+    'StockCount',
+  ),
+  ...inventoryActionPath(
+    '/api/v1/stock-counts',
+    'cancel',
+    'Stock Counts',
+    'Cancel an open stock count',
+    'StockCount',
+  ),
 };
 
 export const openApiDocument = {
   openapi: '3.0.3',
   info: {
     title: 'Coffee POS API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
-      'Backend API for the coffee shop point-of-sale system. Phase 1 covers core management: stores, users, roles, permissions, customers, suppliers, catalog data, taxes and settings.',
+      'Backend API for the coffee shop point-of-sale system. Phase 1 covers core management and Phase 2 covers inventory: warehouses, stock, movements, adjustments, purchase orders, goods receipts, transfers and stock counts.',
   },
   servers: [{ url: '/', description: 'Current host' }],
   tags: [
@@ -549,6 +1319,14 @@ export const openApiDocument = {
     { name: 'Taxes', description: 'Tax configuration' },
     { name: 'Settings', description: 'Global and store settings' },
     { name: 'Audit', description: 'Administrative audit log' },
+    { name: 'Warehouses', description: 'Store warehouses' },
+    { name: 'Inventory', description: 'Stock balances and low-stock queries' },
+    { name: 'Stock Movements', description: 'Permanent stock movement history' },
+    { name: 'Stock Adjustments', description: 'Manual stock adjustments' },
+    { name: 'Purchase Orders', description: 'Supplier purchase orders' },
+    { name: 'Goods Receipts', description: 'Receiving stock against purchase orders' },
+    { name: 'Stock Transfers', description: 'Warehouse-to-warehouse stock transfers' },
+    { name: 'Stock Counts', description: 'Physical stock counts' },
   ],
   paths: {
     '/health': {
@@ -890,6 +1668,7 @@ export const openApiDocument = {
         responses: { 200: listResponse('AuditLog'), ...errorResponses },
       },
     },
+    ...inventoryPaths,
   },
   components: {
     securitySchemes: {

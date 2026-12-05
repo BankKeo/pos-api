@@ -8,6 +8,10 @@ suppliers, categories, brands, units, products, taxes, settings and an administr
 log. Authentication uses Argon2id passwords, short-lived access tokens and rotating refresh
 tokens. Authorization is permission-based and store access is enforced on the server.
 
+Phase 2 (inventory management) adds warehouses, per-warehouse stock balances, permanent stock
+movements, stock adjustments, purchase orders, partial goods receiving, warehouse transfers and
+physical stock counts. Every stock change is transactional and recorded in the movement history.
+
 ## Requirements
 
 - Node.js 22.12+ (Node 24 LTS recommended; see `.nvmrc`)
@@ -93,95 +97,136 @@ endpoints add `meta`). Errors use:
 }
 ```
 
-| Method | Path                                | Auth       | Description                               |
-| ------ | ----------------------------------- | ---------- | ----------------------------------------- |
-| GET    | `/health`                           | No         | Liveness probe                            |
-| GET    | `/ready`                            | No         | Readiness probe (PostgreSQL connectivity) |
-| POST   | `/api/v1/auth/login`                | No         | Email/password login                      |
-| POST   | `/api/v1/auth/refresh`              | No         | Rotate refresh token, issue new pair      |
-| POST   | `/api/v1/auth/logout`               | No         | Revoke a refresh token                    |
-| GET    | `/api/v1/auth/me`                   | Bearer JWT | Current user with roles and permissions   |
-| POST   | `/api/v1/auth/change-password`      | Bearer JWT | Change own password                       |
-| GET    | `/api/v1/stores`                    | Bearer JWT | List stores                               |
-| POST   | `/api/v1/stores`                    | Bearer JWT | Create store                              |
-| GET    | `/api/v1/stores/:id`                | Bearer JWT | Store detail                              |
-| PATCH  | `/api/v1/stores/:id`                | Bearer JWT | Update store                              |
-| DELETE | `/api/v1/stores/:id`                | Bearer JWT | Delete an unused store                    |
-| POST   | `/api/v1/stores/:id/activate`       | Bearer JWT | Activate store                            |
-| POST   | `/api/v1/stores/:id/deactivate`     | Bearer JWT | Deactivate store                          |
-| GET    | `/api/v1/users`                     | Bearer JWT | List users                                |
-| POST   | `/api/v1/users`                     | Bearer JWT | Create user                               |
-| GET    | `/api/v1/users/:id`                 | Bearer JWT | User detail                               |
-| PATCH  | `/api/v1/users/:id`                 | Bearer JWT | Update user, roles and stores             |
-| DELETE | `/api/v1/users/:id`                 | Bearer JWT | Delete user                               |
-| POST   | `/api/v1/users/:id/activate`        | Bearer JWT | Activate user                             |
-| POST   | `/api/v1/users/:id/deactivate`      | Bearer JWT | Deactivate user                           |
-| PATCH  | `/api/v1/users/:id/password`        | Bearer JWT | Reset a user password                     |
-| GET    | `/api/v1/roles`                     | Bearer JWT | List roles                                |
-| POST   | `/api/v1/roles`                     | Bearer JWT | Create custom role                        |
-| GET    | `/api/v1/roles/:id`                 | Bearer JWT | Role detail                               |
-| PATCH  | `/api/v1/roles/:id`                 | Bearer JWT | Update role                               |
-| DELETE | `/api/v1/roles/:id`                 | Bearer JWT | Delete custom role                        |
-| PUT    | `/api/v1/roles/:id/permissions`     | Bearer JWT | Replace role permissions                  |
-| GET    | `/api/v1/permissions`               | Bearer JWT | List permissions                          |
-| POST   | `/api/v1/permissions`               | Bearer JWT | Create permission                         |
-| GET    | `/api/v1/permissions/:id`           | Bearer JWT | Permission detail                         |
-| PATCH  | `/api/v1/permissions/:id`           | Bearer JWT | Update permission                         |
-| DELETE | `/api/v1/permissions/:id`           | Bearer JWT | Delete unused permission                  |
-| GET    | `/api/v1/customers`                 | Bearer JWT | List customers                            |
-| POST   | `/api/v1/customers`                 | Bearer JWT | Create customer                           |
-| GET    | `/api/v1/customers/:id`             | Bearer JWT | Customer detail                           |
-| PATCH  | `/api/v1/customers/:id`             | Bearer JWT | Update customer                           |
-| DELETE | `/api/v1/customers/:id`             | Bearer JWT | Delete customer                           |
-| POST   | `/api/v1/customers/:id/activate`    | Bearer JWT | Activate customer                         |
-| POST   | `/api/v1/customers/:id/deactivate`  | Bearer JWT | Deactivate customer                       |
-| GET    | `/api/v1/suppliers`                 | Bearer JWT | List suppliers                            |
-| POST   | `/api/v1/suppliers`                 | Bearer JWT | Create supplier                           |
-| GET    | `/api/v1/suppliers/:id`             | Bearer JWT | Supplier detail                           |
-| PATCH  | `/api/v1/suppliers/:id`             | Bearer JWT | Update supplier                           |
-| DELETE | `/api/v1/suppliers/:id`             | Bearer JWT | Delete supplier                           |
-| POST   | `/api/v1/suppliers/:id/activate`    | Bearer JWT | Activate supplier                         |
-| POST   | `/api/v1/suppliers/:id/deactivate`  | Bearer JWT | Deactivate supplier                       |
-| GET    | `/api/v1/categories`                | Bearer JWT | List categories                           |
-| POST   | `/api/v1/categories`                | Bearer JWT | Create category                           |
-| GET    | `/api/v1/categories/:id`            | Bearer JWT | Category detail with children             |
-| PATCH  | `/api/v1/categories/:id`            | Bearer JWT | Update category parent                    |
-| DELETE | `/api/v1/categories/:id`            | Bearer JWT | Delete an unused category                 |
-| POST   | `/api/v1/categories/:id/activate`   | Bearer JWT | Activate category                         |
-| POST   | `/api/v1/categories/:id/deactivate` | Bearer JWT | Deactivate category                       |
-| GET    | `/api/v1/brands`                    | Bearer JWT | List brands                               |
-| POST   | `/api/v1/brands`                    | Bearer JWT | Create brand                              |
-| GET    | `/api/v1/brands/:id`                | Bearer JWT | Brand detail                              |
-| PATCH  | `/api/v1/brands/:id`                | Bearer JWT | Update brand                              |
-| DELETE | `/api/v1/brands/:id`                | Bearer JWT | Delete an unused brand                    |
-| POST   | `/api/v1/brands/:id/activate`       | Bearer JWT | Activate brand                            |
-| POST   | `/api/v1/brands/:id/deactivate`     | Bearer JWT | Deactivate brand                          |
-| GET    | `/api/v1/units`                     | Bearer JWT | List units                                |
-| POST   | `/api/v1/units`                     | Bearer JWT | Create unit                               |
-| GET    | `/api/v1/units/:id`                 | Bearer JWT | Unit detail                               |
-| PATCH  | `/api/v1/units/:id`                 | Bearer JWT | Update unit                               |
-| DELETE | `/api/v1/units/:id`                 | Bearer JWT | Delete an unused unit                     |
-| POST   | `/api/v1/units/:id/activate`        | Bearer JWT | Activate unit                             |
-| POST   | `/api/v1/units/:id/deactivate`      | Bearer JWT | Deactivate unit                           |
-| GET    | `/api/v1/products`                  | Bearer JWT | List products                             |
-| POST   | `/api/v1/products`                  | Bearer JWT | Create product                            |
-| GET    | `/api/v1/products/:id`              | Bearer JWT | Product detail                            |
-| PATCH  | `/api/v1/products/:id`              | Bearer JWT | Update product                            |
-| DELETE | `/api/v1/products/:id`              | Bearer JWT | Delete product                            |
-| POST   | `/api/v1/products/:id/activate`     | Bearer JWT | Activate product                          |
-| POST   | `/api/v1/products/:id/deactivate`   | Bearer JWT | Deactivate product                        |
-| GET    | `/api/v1/taxes`                     | Bearer JWT | List taxes                                |
-| POST   | `/api/v1/taxes`                     | Bearer JWT | Create tax                                |
-| GET    | `/api/v1/taxes/:id`                 | Bearer JWT | Tax detail                                |
-| PATCH  | `/api/v1/taxes/:id`                 | Bearer JWT | Update tax                                |
-| DELETE | `/api/v1/taxes/:id`                 | Bearer JWT | Delete an unused tax                      |
-| POST   | `/api/v1/taxes/:id/activate`        | Bearer JWT | Activate tax                              |
-| POST   | `/api/v1/taxes/:id/deactivate`      | Bearer JWT | Deactivate tax                            |
-| GET    | `/api/v1/settings`                  | Bearer JWT | Global settings                           |
-| PUT    | `/api/v1/settings`                  | Bearer JWT | Update global settings                    |
-| GET    | `/api/v1/settings/stores/:storeId`  | Bearer JWT | Global + store settings                   |
-| PUT    | `/api/v1/settings/stores/:storeId`  | Bearer JWT | Update store settings                     |
-| GET    | `/api/v1/audit-logs`                | Bearer JWT | Administrative audit log                  |
+| Method | Path                                    | Auth       | Description                               |
+| ------ | --------------------------------------- | ---------- | ----------------------------------------- |
+| GET    | `/health`                               | No         | Liveness probe                            |
+| GET    | `/ready`                                | No         | Readiness probe (PostgreSQL connectivity) |
+| POST   | `/api/v1/auth/login`                    | No         | Email/password login                      |
+| POST   | `/api/v1/auth/refresh`                  | No         | Rotate refresh token, issue new pair      |
+| POST   | `/api/v1/auth/logout`                   | No         | Revoke a refresh token                    |
+| GET    | `/api/v1/auth/me`                       | Bearer JWT | Current user with roles and permissions   |
+| POST   | `/api/v1/auth/change-password`          | Bearer JWT | Change own password                       |
+| GET    | `/api/v1/stores`                        | Bearer JWT | List stores                               |
+| POST   | `/api/v1/stores`                        | Bearer JWT | Create store                              |
+| GET    | `/api/v1/stores/:id`                    | Bearer JWT | Store detail                              |
+| PATCH  | `/api/v1/stores/:id`                    | Bearer JWT | Update store                              |
+| DELETE | `/api/v1/stores/:id`                    | Bearer JWT | Delete an unused store                    |
+| POST   | `/api/v1/stores/:id/activate`           | Bearer JWT | Activate store                            |
+| POST   | `/api/v1/stores/:id/deactivate`         | Bearer JWT | Deactivate store                          |
+| GET    | `/api/v1/users`                         | Bearer JWT | List users                                |
+| POST   | `/api/v1/users`                         | Bearer JWT | Create user                               |
+| GET    | `/api/v1/users/:id`                     | Bearer JWT | User detail                               |
+| PATCH  | `/api/v1/users/:id`                     | Bearer JWT | Update user, roles and stores             |
+| DELETE | `/api/v1/users/:id`                     | Bearer JWT | Delete user                               |
+| POST   | `/api/v1/users/:id/activate`            | Bearer JWT | Activate user                             |
+| POST   | `/api/v1/users/:id/deactivate`          | Bearer JWT | Deactivate user                           |
+| PATCH  | `/api/v1/users/:id/password`            | Bearer JWT | Reset a user password                     |
+| GET    | `/api/v1/roles`                         | Bearer JWT | List roles                                |
+| POST   | `/api/v1/roles`                         | Bearer JWT | Create custom role                        |
+| GET    | `/api/v1/roles/:id`                     | Bearer JWT | Role detail                               |
+| PATCH  | `/api/v1/roles/:id`                     | Bearer JWT | Update role                               |
+| DELETE | `/api/v1/roles/:id`                     | Bearer JWT | Delete custom role                        |
+| PUT    | `/api/v1/roles/:id/permissions`         | Bearer JWT | Replace role permissions                  |
+| GET    | `/api/v1/permissions`                   | Bearer JWT | List permissions                          |
+| POST   | `/api/v1/permissions`                   | Bearer JWT | Create permission                         |
+| GET    | `/api/v1/permissions/:id`               | Bearer JWT | Permission detail                         |
+| PATCH  | `/api/v1/permissions/:id`               | Bearer JWT | Update permission                         |
+| DELETE | `/api/v1/permissions/:id`               | Bearer JWT | Delete unused permission                  |
+| GET    | `/api/v1/customers`                     | Bearer JWT | List customers                            |
+| POST   | `/api/v1/customers`                     | Bearer JWT | Create customer                           |
+| GET    | `/api/v1/customers/:id`                 | Bearer JWT | Customer detail                           |
+| PATCH  | `/api/v1/customers/:id`                 | Bearer JWT | Update customer                           |
+| DELETE | `/api/v1/customers/:id`                 | Bearer JWT | Delete customer                           |
+| POST   | `/api/v1/customers/:id/activate`        | Bearer JWT | Activate customer                         |
+| POST   | `/api/v1/customers/:id/deactivate`      | Bearer JWT | Deactivate customer                       |
+| GET    | `/api/v1/suppliers`                     | Bearer JWT | List suppliers                            |
+| POST   | `/api/v1/suppliers`                     | Bearer JWT | Create supplier                           |
+| GET    | `/api/v1/suppliers/:id`                 | Bearer JWT | Supplier detail                           |
+| PATCH  | `/api/v1/suppliers/:id`                 | Bearer JWT | Update supplier                           |
+| DELETE | `/api/v1/suppliers/:id`                 | Bearer JWT | Delete supplier                           |
+| POST   | `/api/v1/suppliers/:id/activate`        | Bearer JWT | Activate supplier                         |
+| POST   | `/api/v1/suppliers/:id/deactivate`      | Bearer JWT | Deactivate supplier                       |
+| GET    | `/api/v1/categories`                    | Bearer JWT | List categories                           |
+| POST   | `/api/v1/categories`                    | Bearer JWT | Create category                           |
+| GET    | `/api/v1/categories/:id`                | Bearer JWT | Category detail with children             |
+| PATCH  | `/api/v1/categories/:id`                | Bearer JWT | Update category parent                    |
+| DELETE | `/api/v1/categories/:id`                | Bearer JWT | Delete an unused category                 |
+| POST   | `/api/v1/categories/:id/activate`       | Bearer JWT | Activate category                         |
+| POST   | `/api/v1/categories/:id/deactivate`     | Bearer JWT | Deactivate category                       |
+| GET    | `/api/v1/brands`                        | Bearer JWT | List brands                               |
+| POST   | `/api/v1/brands`                        | Bearer JWT | Create brand                              |
+| GET    | `/api/v1/brands/:id`                    | Bearer JWT | Brand detail                              |
+| PATCH  | `/api/v1/brands/:id`                    | Bearer JWT | Update brand                              |
+| DELETE | `/api/v1/brands/:id`                    | Bearer JWT | Delete an unused brand                    |
+| POST   | `/api/v1/brands/:id/activate`           | Bearer JWT | Activate brand                            |
+| POST   | `/api/v1/brands/:id/deactivate`         | Bearer JWT | Deactivate brand                          |
+| GET    | `/api/v1/units`                         | Bearer JWT | List units                                |
+| POST   | `/api/v1/units`                         | Bearer JWT | Create unit                               |
+| GET    | `/api/v1/units/:id`                     | Bearer JWT | Unit detail                               |
+| PATCH  | `/api/v1/units/:id`                     | Bearer JWT | Update unit                               |
+| DELETE | `/api/v1/units/:id`                     | Bearer JWT | Delete an unused unit                     |
+| POST   | `/api/v1/units/:id/activate`            | Bearer JWT | Activate unit                             |
+| POST   | `/api/v1/units/:id/deactivate`          | Bearer JWT | Deactivate unit                           |
+| GET    | `/api/v1/products`                      | Bearer JWT | List products                             |
+| POST   | `/api/v1/products`                      | Bearer JWT | Create product                            |
+| GET    | `/api/v1/products/:id`                  | Bearer JWT | Product detail                            |
+| PATCH  | `/api/v1/products/:id`                  | Bearer JWT | Update product                            |
+| DELETE | `/api/v1/products/:id`                  | Bearer JWT | Delete product                            |
+| POST   | `/api/v1/products/:id/activate`         | Bearer JWT | Activate product                          |
+| POST   | `/api/v1/products/:id/deactivate`       | Bearer JWT | Deactivate product                        |
+| GET    | `/api/v1/taxes`                         | Bearer JWT | List taxes                                |
+| POST   | `/api/v1/taxes`                         | Bearer JWT | Create tax                                |
+| GET    | `/api/v1/taxes/:id`                     | Bearer JWT | Tax detail                                |
+| PATCH  | `/api/v1/taxes/:id`                     | Bearer JWT | Update tax                                |
+| DELETE | `/api/v1/taxes/:id`                     | Bearer JWT | Delete an unused tax                      |
+| POST   | `/api/v1/taxes/:id/activate`            | Bearer JWT | Activate tax                              |
+| POST   | `/api/v1/taxes/:id/deactivate`          | Bearer JWT | Deactivate tax                            |
+| GET    | `/api/v1/settings`                      | Bearer JWT | Global settings                           |
+| PUT    | `/api/v1/settings`                      | Bearer JWT | Update global settings                    |
+| GET    | `/api/v1/settings/stores/:storeId`      | Bearer JWT | Global + store settings                   |
+| PUT    | `/api/v1/settings/stores/:storeId`      | Bearer JWT | Update store settings                     |
+| GET    | `/api/v1/audit-logs`                    | Bearer JWT | Administrative audit log                  |
+| GET    | `/api/v1/warehouses`                    | Bearer JWT | List warehouses                           |
+| POST   | `/api/v1/warehouses`                    | Bearer JWT | Create warehouse                          |
+| GET    | `/api/v1/warehouses/:id`                | Bearer JWT | Warehouse detail                          |
+| PATCH  | `/api/v1/warehouses/:id`                | Bearer JWT | Update warehouse                          |
+| DELETE | `/api/v1/warehouses/:id`                | Bearer JWT | Delete an unused warehouse                |
+| POST   | `/api/v1/warehouses/:id/activate`       | Bearer JWT | Activate warehouse                        |
+| POST   | `/api/v1/warehouses/:id/deactivate`     | Bearer JWT | Deactivate warehouse                      |
+| GET    | `/api/v1/inventory`                     | Bearer JWT | List stock balances                       |
+| GET    | `/api/v1/inventory/:productId`          | Bearer JWT | Stock balances for one product            |
+| GET    | `/api/v1/inventory/warehouse/:id`       | Bearer JWT | Stock balances for one warehouse          |
+| GET    | `/api/v1/inventory/low-stock`           | Bearer JWT | Low-stock query                           |
+| GET    | `/api/v1/stock-movements`               | Bearer JWT | List stock movements                      |
+| GET    | `/api/v1/stock-movements/:id`           | Bearer JWT | Stock movement detail                     |
+| GET    | `/api/v1/stock-adjustments`             | Bearer JWT | List stock adjustments                    |
+| POST   | `/api/v1/stock-adjustments`             | Bearer JWT | Create stock adjustment draft             |
+| GET    | `/api/v1/stock-adjustments/:id`         | Bearer JWT | Stock adjustment detail                   |
+| PATCH  | `/api/v1/stock-adjustments/:id`         | Bearer JWT | Update a draft adjustment                 |
+| POST   | `/api/v1/stock-adjustments/:id/approve` | Bearer JWT | Approve and apply adjustment              |
+| POST   | `/api/v1/stock-adjustments/:id/cancel`  | Bearer JWT | Cancel a draft adjustment                 |
+| GET    | `/api/v1/purchase-orders`               | Bearer JWT | List purchase orders                      |
+| POST   | `/api/v1/purchase-orders`               | Bearer JWT | Create purchase order                     |
+| GET    | `/api/v1/purchase-orders/:id`           | Bearer JWT | Purchase order detail                     |
+| PATCH  | `/api/v1/purchase-orders/:id`           | Bearer JWT | Update a draft purchase order             |
+| POST   | `/api/v1/purchase-orders/:id/approve`   | Bearer JWT | Approve purchase order                    |
+| POST   | `/api/v1/purchase-orders/:id/cancel`    | Bearer JWT | Cancel purchase order                     |
+| GET    | `/api/v1/goods-receipts`                | Bearer JWT | List goods receipts                       |
+| POST   | `/api/v1/goods-receipts`                | Bearer JWT | Create goods receipt draft                |
+| GET    | `/api/v1/goods-receipts/:id`            | Bearer JWT | Goods receipt detail                      |
+| POST   | `/api/v1/goods-receipts/:id/complete`   | Bearer JWT | Receive stock and update the order        |
+| GET    | `/api/v1/stock-transfers`               | Bearer JWT | List stock transfers                      |
+| POST   | `/api/v1/stock-transfers`               | Bearer JWT | Create stock transfer                     |
+| GET    | `/api/v1/stock-transfers/:id`           | Bearer JWT | Stock transfer detail                     |
+| POST   | `/api/v1/stock-transfers/:id/approve`   | Bearer JWT | Approve stock transfer                    |
+| POST   | `/api/v1/stock-transfers/:id/complete`  | Bearer JWT | Complete stock transfer                   |
+| POST   | `/api/v1/stock-transfers/:id/cancel`    | Bearer JWT | Cancel stock transfer                     |
+| GET    | `/api/v1/stock-counts`                  | Bearer JWT | List stock counts                         |
+| POST   | `/api/v1/stock-counts`                  | Bearer JWT | Start a stock count                       |
+| GET    | `/api/v1/stock-counts/:id`              | Bearer JWT | Stock count detail                        |
+| PATCH  | `/api/v1/stock-counts/:id`              | Bearer JWT | Record counted quantities                 |
+| POST   | `/api/v1/stock-counts/:id/approve`      | Bearer JWT | Approve and apply count differences       |
+| POST   | `/api/v1/stock-counts/:id/cancel`       | Bearer JWT | Cancel an open stock count                |
 
 List endpoints support `page`, `limit`, `search`, `sortOrder` and module-specific filters.
 `sortBy` is restricted to an allowlist per module. Swagger UI documents the available fields.
@@ -200,11 +245,17 @@ from PostgreSQL on every authenticated request, so permission changes take effec
 Only SHA-256 hashes of refresh tokens are stored. Passwords are hashed with Argon2id.
 
 Permission middleware enforces module permissions such as `products.create` or `users.update`.
-Store-level access is enforced for store reads/writes, user management, store settings and the
-audit log. Users with `stores.manage` can access every store; other users are limited to their
-assigned stores. SUPER_ADMIN bypasses permission checks. System roles cannot be deleted, role
-assignment cannot grant permissions the actor does not possess, and the last active
-administrator cannot be deleted, deactivated or demoted.
+Phase 2 adds warehouse permissions (`warehouses.*`), stock read permission (`inventory.view`),
+stock movement reads (`stock_movements.view`), write capabilities (`inventory.adjust`,
+`inventory.transfer`, `inventory.count`), approvals (`inventory.approve`), purchase order
+permissions (`purchase_orders.*`) and goods receipt permissions (`goods_receipts.*`). Cashiers
+can view warehouses and stock but cannot create or approve inventory operations. Stock keepers
+can draft inventory operations but approval requires `inventory.approve`.
+Store-level access is enforced for store reads/writes, user management, store settings, the
+audit log and every inventory document. Users with `stores.manage` can access every store; other
+users are limited to their assigned stores. SUPER_ADMIN bypasses permission checks. System roles
+cannot be deleted, role assignment cannot grant permissions the actor does not possess, and the
+last active administrator cannot be deleted, deactivated or demoted.
 
 ## Testing
 
@@ -219,7 +270,11 @@ RUN_DB_TESTS=1 npm test
 Integration tests create/drop the dedicated `coffee_pos_test` database, apply migrations,
 seed it, and exercise authentication, authorization, store access, CRUD, unique constraints,
 category cycles, tax/product validation, settings, role permissions, last-admin protection and
-audit logging. Override the test database with `TEST_DATABASE_URL`.
+audit logging. Phase 2 tests cover warehouse scoping and permissions, stock creation through
+approved adjustments, movement history, purchase order totals, partial receiving, over-receipt
+prevention, duplicate receipt completion, transfers, stock count application, invalid status
+transitions and concurrent stock reductions. Override the test database with
+`TEST_DATABASE_URL`.
 
 ## Scripts
 
@@ -254,23 +309,31 @@ src/
     brands/         product brands
     categories/     hierarchical categories
     customers/      customer records
+    goods-receipts/ receiving stock against purchase orders
     health/         liveness and readiness endpoints
+    inventory/      stock balances, low-stock queries and stock movement helpers
     permissions/    permission catalog
     products/       product catalog
+    purchase-orders/ supplier purchase orders
     roles/          roles and role permissions
     settings/       global and store settings
+    stock-adjustments/ manual stock corrections
+    stock-counts/   physical stock counts
+    stock-movements/ permanent movement history
+    stock-transfers/ warehouse-to-warehouse transfers
     stores/         stores and store access
     suppliers/      supplier records
     taxes/          tax configuration
     units/          product units
     users/          users, role and store assignments
+    warehouses/     store warehouses
   utils/            app errors, passwords, tokens, validation, access, audit, pagination
   types/            Express and auth type augmentations
   app.ts            Express app assembly
   server.ts         process startup and graceful shutdown
 prisma/
-  schema.prisma     Phase 1 data model
-  migrations/       committed SQL migrations (including data-preserving upgrade)
+  schema.prisma     Phase 1 and Phase 2 data model
+  migrations/       committed SQL migrations (including data-preserving upgrades)
   seed.ts           idempotent seed for roles, permissions, admin and defaults
 prisma.config.ts    Prisma CLI configuration (datasource, migrations, seed)
 tests/              Vitest + Supertest unit and opt-in integration tests
@@ -298,6 +361,32 @@ does not generate or seed automatically during `migrate dev`; run each step expl
   must be one of their assigned stores.
 - **Deletion**: stores, roles, permissions, brands, units, tax records and categories are
   protected when referenced. Deactivate stores and users when history or assignments exist.
+- **Inventory balances**: `stocks` stores the current quantity per warehouse and product.
+  `stock_movements` is the permanent, append-only history. Movement quantities are signed
+  deltas (`beforeQuantity + quantity = afterQuantity`). There are no ordinary CRUD endpoints
+  that write stock directly; all changes go through adjustments, receipts, transfers or counts.
+- **Concurrency**: stock changes use a conditional `UPDATE ... RETURNING` that checks the new
+  balance against zero and the reserved quantity, so two concurrent decreases cannot oversell.
+  Document status transitions use conditional updates (`WHERE status = ...`) to prevent duplicate
+  approval or completion. A unique index on movement reference, product and type provides a
+  second idempotency guard. Operations that are not safe to retry return HTTP 409.
+- **Adjustments and counts**: the system quantity is captured when an item is added. Approval
+  applies the captured difference to the current balance rather than overwriting the balance with
+  the counted value, so sales or other movements recorded while counting are preserved. Negative
+  resulting stock is rejected and rolls back the whole transaction.
+- **Goods receipts**: creating a receipt is a draft and does not change stock. Completing it
+  atomically increments the purchase order received quantities, updates the order status and
+  increases stock, with over-receipt prevention. Completed receipts are immutable.
+- **Transfers**: a simple two-step flow (approve, then complete) moves stock atomically from the
+  source to the destination warehouse at completion. `IN_TRANSIT` is defined for a future
+  in-transit workflow but is not used by the current implementation.
+- **Purchase order totals**: line totals are calculated on the server as
+  `quantity × unitCost − discountAmount + taxAmount`. Order subtotal, discount, tax and total
+  are sums of the line values; clients cannot submit arbitrary totals.
+- **Low stock**: the effective threshold comes from the `inventory.lowStockThreshold` setting
+  (global plus optional store override). The API also accepts an explicit `threshold` query
+  parameter. Stock rows track `reservedQuantity` for future reservation flows; no reservation
+  endpoints exist yet.
 - **Errors**: thrown `AppError`s and Zod errors are converted centrally. Unexpected errors return
   a generic message; stack traces are never sent to clients.
 - **Logging**: Pino redacts authorization headers, cookies, passwords and tokens.

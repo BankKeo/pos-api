@@ -17,16 +17,24 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { brandRouter } from './modules/brands/brand.routes.js';
 import { categoryRouter } from './modules/categories/category.routes.js';
 import { customerRouter } from './modules/customers/customer.routes.js';
+import { goodsReceiptRouter } from './modules/goods-receipts/goods-receipt.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { stockRouter } from './modules/inventory/stock.routes.js';
 import { permissionRouter } from './modules/permissions/permission.routes.js';
 import { productRouter } from './modules/products/product.routes.js';
+import { purchaseOrderRouter } from './modules/purchase-orders/purchase-order.routes.js';
 import { roleRouter } from './modules/roles/role.routes.js';
 import { settingRouter } from './modules/settings/setting.routes.js';
+import { stockAdjustmentRouter } from './modules/stock-adjustments/stock-adjustment.routes.js';
+import { stockCountRouter } from './modules/stock-counts/stock-count.routes.js';
+import { stockMovementRouter } from './modules/stock-movements/stock-movement.routes.js';
+import { stockTransferRouter } from './modules/stock-transfers/stock-transfer.routes.js';
 import { storeRouter } from './modules/stores/store.routes.js';
 import { supplierRouter } from './modules/suppliers/supplier.routes.js';
 import { taxRouter } from './modules/taxes/tax.routes.js';
 import { unitRouter } from './modules/units/unit.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
+import { warehouseRouter } from './modules/warehouses/warehouse.routes.js';
 import { AppError } from './utils/app-error.js';
 
 export const app = express();
@@ -93,6 +101,14 @@ app.use('/api/v1/products', productRouter);
 app.use('/api/v1/taxes', taxRouter);
 app.use('/api/v1/settings', settingRouter);
 app.use('/api/v1/audit-logs', auditLogRouter);
+app.use('/api/v1/warehouses', warehouseRouter);
+app.use('/api/v1/inventory', stockRouter);
+app.use('/api/v1/stock-movements', stockMovementRouter);
+app.use('/api/v1/stock-adjustments', stockAdjustmentRouter);
+app.use('/api/v1/purchase-orders', purchaseOrderRouter);
+app.use('/api/v1/goods-receipts', goodsReceiptRouter);
+app.use('/api/v1/stock-transfers', stockTransferRouter);
+app.use('/api/v1/stock-counts', stockCountRouter);
 
 const docsCsp = helmet.contentSecurityPolicy({
   directives: {

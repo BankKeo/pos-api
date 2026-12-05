@@ -59,6 +59,7 @@ export const nullableText = (max: number) => z.string().trim().max(max).nullable
 
 const MONEY_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
 const RATE_PATTERN = /^\d{1,8}(\.\d{1,4})?$/;
+const QUANTITY_PATTERN = /^\d{1,14}(\.\d{1,4})?$/;
 
 function decimalFromInput(max: number, pattern: RegExp) {
   return z
@@ -75,6 +76,13 @@ function decimalFromInput(max: number, pattern: RegExp) {
 export const moneySchema = decimalFromInput(9_999_999_999.99, MONEY_PATTERN);
 
 export const taxRateSchema = decimalFromInput(99_999_999.9999, RATE_PATTERN);
+
+export const quantitySchema = decimalFromInput(999_999_999_999, QUANTITY_PATTERN);
+
+export const positiveQuantitySchema = quantitySchema.refine(
+  (value) => value.gt(0),
+  'Quantity must be greater than zero',
+);
 
 export const booleanQuerySchema = z
   .enum(['true', 'false'])
