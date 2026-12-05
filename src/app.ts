@@ -1,0 +1,93 @@
+import { randomUUID } from 'node:crypto';
+
+import cors, { type CorsOptions } from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
+
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { openApiDocument } from './config/swagger.js';
+import { errorHandler } from './middleware/error-handler.js';
+import { notFound } from './middleware/not-found.js';
+import { apiRateLimiter } from './middleware/rate-limit.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { healthRouter } from './modules/health/health.routes.js';
+import { AppError } from './utils/app-error.js';
+
+export const app = express();
+
+app.disable('x-powered-by');
+
+app.use(helmet());
+
+app.use(
+  pinoHttp({
+    logger,
+    genReqId: (req, res) => {
+      const incomingId = req.headers['x-request-id'];
+      const requestId =
+        typeof incomingId === 'string' && incomingId.length > 0 && incomingId.length <= 128
+          ? incomingId
+          : randomUUID();
+
+      res.setHeader('X-Request-Id', requestId);
+      return requestId;
+    },
+    customLogLevel: (_req, res, error) => {
+      if (error || res.statusCode >= 500) return 'error';
+      if (res.statusCode >= 400) return 'warn';
+      return 'info';
+    },
+    autoLogging: {
+      ignore: (req) => req.url === '/health' || req.url === '/ready',
+    },
+  }),
+);
+
+const corsOptions: CorsOptions = {
+  origin(origin, callback) {
+    if (!origin || env.CORS_ORIGINS.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+
+    callback(new AppError(403, 'Origin not allowed by CORS', 'CORS_NOT_ALLOWED'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+  exposedHeaders: ['X-Request-Id', 'RateLimit', 'RateLimit-Policy'],
+  maxAge: 86400,
+};
+
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '100kb' }));
+
+app.use('/api/v1', apiRateLimiter);
+app.use(healthRouter);
+app.use('/api/v1/auth', authRouter);
+
+const docsCsp = helmet.contentSecurityPolicy({
+  directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", "'unsafe-inline'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:'],
+    fontSrc: ["'self'", 'data:'],
+  },
+});
+
+app.use(
+  '/docs',
+  docsCsp,
+  swaggerUi.serve,
+  swaggerUi.setup(openApiDocument, { customSiteTitle: 'Coffee POS API docs' }),
+);
+
+app.get('/docs.json', (_req, res) => {
+  res.status(200).json(openApiDocument);
+});
+
+app.use(notFound);
+app.use(errorHandler);
