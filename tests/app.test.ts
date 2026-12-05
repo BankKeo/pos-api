@@ -72,10 +72,14 @@ describe('application routes', () => {
     expect(response.body.error.code).toBe('CORS_NOT_ALLOWED');
   });
 
-  it('exposes the OpenAPI document', async () => {
+  it('exposes the OpenAPI document with Phase 1 routes', async () => {
     const response = await request(app).get('/docs.json');
 
     expect(response.status).toBe(200);
     expect(response.body.info.title).toBe('Coffee POS API');
+    expect(response.body.paths).toHaveProperty('/api/v1/stores');
+    expect(response.body.paths).toHaveProperty('/api/v1/users');
+    expect(response.body.paths).toHaveProperty('/api/v1/products');
+    expect(response.body.paths).toHaveProperty('/api/v1/settings');
   });
 });

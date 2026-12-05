@@ -1,30 +1,28 @@
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
-import type { Role, User } from '../../generated/prisma/client.js';
+import type { AuthUser } from '../../types/auth.js';
 import { AppError } from '../../utils/app-error.js';
-import { verifyPassword } from '../../utils/password.js';
+import { recordAudit } from '../../utils/audit.js';
+import { hashPassword, verifyPassword } from '../../utils/password.js';
 import {
   hashToken,
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from '../../utils/tokens.js';
-import type { LoginInput } from './auth.schemas.js';
-
-export interface PublicUser {
-  id: string;
-  email: string;
-  name: string;
-  role: Role;
-}
+import {
+  toAuthUser,
+  toPublicUser,
+  userAccessInclude,
+  type PublicUser,
+} from '../users/user.select.js';
+import type { ChangePasswordInput, LoginInput } from './auth.schemas.js';
 
 export interface AuthResult {
   accessToken: string;
   refreshToken: string;
   user: PublicUser;
 }
-
-type UserForToken = Pick<User, 'id' | 'role'>;
 
 // Verified when the email is unknown so login latency does not reveal account existence.
 const DUMMY_PASSWORD_HASH =
@@ -35,26 +33,17 @@ interface TokenPair {
   refreshToken: string;
 }
 
-function toPublicUser(user: Pick<User, 'id' | 'email' | 'name' | 'role'>): PublicUser {
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  };
-}
-
 function refreshTokenExpiry(): Date {
   return new Date(Date.now() + env.JWT_REFRESH_TTL_SECONDS * 1000);
 }
 
-async function issueTokens(user: UserForToken): Promise<TokenPair> {
-  const accessToken = signAccessToken(user);
-  const refreshToken = signRefreshToken(user.id);
+async function issueTokens(userId: string): Promise<TokenPair> {
+  const accessToken = signAccessToken(userId);
+  const refreshToken = signRefreshToken(userId);
 
   await prisma.refreshToken.create({
     data: {
-      userId: user.id,
+      userId,
       tokenHash: hashToken(refreshToken),
       expiresAt: refreshTokenExpiry(),
     },
@@ -63,8 +52,12 @@ async function issueTokens(user: UserForToken): Promise<TokenPair> {
   return { accessToken, refreshToken };
 }
 
-export async function login(input: LoginInput): Promise<AuthResult> {
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+export async function login(input: LoginInput, ipAddress?: string): Promise<AuthResult> {
+  const user = await prisma.user.findUnique({
+    where: { email: input.email },
+    include: userAccessInclude,
+  });
+
   const passwordMatches = await verifyPassword(
     user?.passwordHash ?? DUMMY_PASSWORD_HASH,
     input.password,
@@ -78,9 +71,24 @@ export async function login(input: LoginInput): Promise<AuthResult> {
     throw new AppError(403, 'Account is disabled', 'ACCOUNT_DISABLED');
   }
 
-  const tokens = await issueTokens(user);
+  const tokens = await issueTokens(user.id);
+  const lastLoginAt = new Date();
 
-  return { ...tokens, user: toPublicUser(user) };
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt } });
+
+  await recordAudit({
+    actorId: user.id,
+    action: 'login',
+    module: 'auth',
+    entityType: 'User',
+    entityId: user.id,
+    ipAddress,
+  });
+
+  return {
+    ...tokens,
+    user: toPublicUser({ ...user, lastLoginAt }),
+  };
 }
 
 export async function refresh(refreshToken: string): Promise<AuthResult> {
@@ -94,7 +102,7 @@ export async function refresh(refreshToken: string): Promise<AuthResult> {
 
   const storedToken = await prisma.refreshToken.findUnique({
     where: { tokenHash: hashToken(refreshToken) },
-    include: { user: true },
+    include: { user: { include: userAccessInclude } },
   });
 
   const isExpired = storedToken ? storedToken.expiresAt.getTime() <= Date.now() : false;
@@ -112,7 +120,7 @@ export async function refresh(refreshToken: string): Promise<AuthResult> {
     throw new AppError(403, 'Account is disabled', 'ACCOUNT_DISABLED');
   }
 
-  const accessToken = signAccessToken(storedToken.user);
+  const accessToken = signAccessToken(storedToken.user.id);
   const newRefreshToken = signRefreshToken(storedToken.user.id);
 
   await prisma.$transaction(async (tx) => {
@@ -151,7 +159,7 @@ export async function logout(refreshToken: string): Promise<void> {
 export async function getCurrentUser(userId: string): Promise<PublicUser> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, role: true, isActive: true },
+    include: userAccessInclude,
   });
 
   if (!user?.isActive) {
@@ -159,4 +167,57 @@ export async function getCurrentUser(userId: string): Promise<PublicUser> {
   }
 
   return toPublicUser(user);
+}
+
+export async function buildAuthUser(userId: string): Promise<AuthUser | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: userAccessInclude,
+  });
+
+  if (!user?.isActive) {
+    return null;
+  }
+
+  return toAuthUser(user);
+}
+
+export async function changePassword(
+  userId: string,
+  input: ChangePasswordInput,
+  ipAddress?: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, passwordHash: true, isActive: true },
+  });
+
+  if (!user?.isActive) {
+    throw new AppError(401, 'User account is not available', 'UNAUTHORIZED');
+  }
+
+  const currentPasswordMatches = await verifyPassword(user.passwordHash, input.currentPassword);
+
+  if (!currentPasswordMatches) {
+    throw new AppError(400, 'Current password is incorrect', 'INVALID_PASSWORD');
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+    prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+
+  await recordAudit({
+    actorId: user.id,
+    action: 'change_password',
+    module: 'auth',
+    entityType: 'User',
+    entityId: user.id,
+    ipAddress,
+  });
 }

@@ -3,15 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 
 import { env } from '../config/env.js';
-import type { Role } from '../generated/prisma/client.js';
 
 const ISSUER = 'coffee-pos-api';
 const AUDIENCE = 'coffee-pos-client';
-const ROLES: readonly Role[] = ['ADMIN', 'MANAGER', 'CASHIER'];
 
 export interface AccessTokenPayload {
   sub: string;
-  role: Role;
   type: 'access';
 }
 
@@ -39,12 +36,8 @@ function decode(token: string, secret: string): JwtPayload {
   return decoded;
 }
 
-export function signAccessToken(user: { id: string; role: Role }): string {
-  const payload: AccessTokenPayload = {
-    sub: user.id,
-    role: user.role,
-    type: 'access',
-  };
+export function signAccessToken(userId: string): string {
+  const payload: AccessTokenPayload = { sub: userId, type: 'access' };
 
   return sign(payload, env.JWT_ACCESS_SECRET, env.JWT_ACCESS_TTL_SECONDS);
 }
@@ -58,15 +51,11 @@ export function signRefreshToken(userId: string): string {
 export function verifyAccessToken(token: string): AccessTokenPayload {
   const payload = decode(token, env.JWT_ACCESS_SECRET);
 
-  if (
-    payload.type !== 'access' ||
-    typeof payload.sub !== 'string' ||
-    !ROLES.includes(payload.role as Role)
-  ) {
+  if (payload.type !== 'access' || typeof payload.sub !== 'string') {
     throw new jwt.JsonWebTokenError('Invalid access token payload');
   }
 
-  return { sub: payload.sub, role: payload.role as Role, type: 'access' };
+  return { sub: payload.sub, type: 'access' };
 }
 
 export function verifyRefreshToken(token: string): RefreshTokenPayload {

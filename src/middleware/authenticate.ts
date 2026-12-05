@@ -1,9 +1,10 @@
 import type { RequestHandler } from 'express';
 
-import { verifyAccessToken } from '../utils/tokens.js';
+import { buildAuthUser } from '../modules/auth/auth.service.js';
 import { AppError } from '../utils/app-error.js';
+import { verifyAccessToken } from '../utils/tokens.js';
 
-export const authenticate: RequestHandler = (req, _res, next) => {
+export const authenticate: RequestHandler = async (req, _res, next) => {
   const header = req.headers.authorization;
 
   if (!header?.startsWith('Bearer ')) {
@@ -11,11 +12,22 @@ export const authenticate: RequestHandler = (req, _res, next) => {
     return;
   }
 
+  let userId: string;
+
   try {
-    const payload = verifyAccessToken(header.slice('Bearer '.length));
-    req.user = { id: payload.sub, role: payload.role };
-    next();
+    userId = verifyAccessToken(header.slice('Bearer '.length)).sub;
   } catch {
     next(new AppError(401, 'Invalid or expired access token', 'UNAUTHORIZED'));
+    return;
   }
+
+  const user = await buildAuthUser(userId);
+
+  if (!user) {
+    next(new AppError(401, 'User account is not available', 'UNAUTHORIZED'));
+    return;
+  }
+
+  req.user = user;
+  next();
 };

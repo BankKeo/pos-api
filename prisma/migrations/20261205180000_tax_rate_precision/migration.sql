@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "taxes" ALTER COLUMN "rate" SET DATA TYPE DECIMAL(12,4);

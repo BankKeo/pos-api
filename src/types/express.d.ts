@@ -1,12 +1,10 @@
-import type { Role } from '../generated/prisma/client.js';
+import type { AuthUser } from './auth.js';
 
 declare global {
   namespace Express {
     interface Request {
-      user?: {
-        id: string;
-        role: Role;
-      };
+      user?: AuthUser;
+      validatedQuery?: unknown;
     }
   }
 }

@@ -11,3 +11,21 @@ export function validateBody<T>(schema: ZodType<T>): RequestHandler {
     next();
   };
 }
+
+/**
+ * Express 5 exposes req.query as a read-only getter, so validated query values are
+ * stored separately and controllers read req.validatedQuery.
+ */
+export function validateQuery<T>(schema: ZodType<T>): RequestHandler {
+  return (req, _res, next) => {
+    req.validatedQuery = schema.parse(req.query);
+    next();
+  };
+}
+
+export function validateParams<T>(schema: ZodType<T>): RequestHandler {
+  return (req, _res, next) => {
+    req.params = schema.parse(req.params) as typeof req.params;
+    next();
+  };
+}

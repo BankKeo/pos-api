@@ -47,6 +47,12 @@ function prismaErrorDetails(error: Prisma.PrismaClientKnownRequestError): {
         code: 'CONFLICT',
         message: 'The operation conflicts with a related record',
       };
+    case 'P2004':
+      return {
+        statusCode: 400,
+        code: 'CONSTRAINT_VIOLATION',
+        message: 'The request violates a database constraint',
+      };
     case 'P2025':
       return { statusCode: 404, code: 'NOT_FOUND', message: 'Resource not found' };
     default:
