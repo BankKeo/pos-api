@@ -12,6 +12,12 @@ Phase 2 (inventory management) adds warehouses, per-warehouse stock balances, pe
 movements, stock adjustments, purchase orders, partial goods receiving, warehouse transfers and
 physical stock counts. Every stock change is transactional and recorded in the movement history.
 
+Phase 3 (POS operations) adds registers, cashier shifts, sales with line and order discounts,
+split payments, refunds, receipts, cash in/out, held sales and sale voiding. Checkout is atomic:
+stock is deducted, SALE movements are written and payments are recorded in the same database
+transaction. Shift cash reconciliation is calculated from the recorded sales, refunds and cash
+movements.
+
 ## Requirements
 
 - Node.js 22.12+ (Node 24 LTS recommended; see `.nvmrc`)
@@ -227,6 +233,45 @@ endpoints add `meta`). Errors use:
 | PATCH  | `/api/v1/stock-counts/:id`              | Bearer JWT | Record counted quantities                 |
 | POST   | `/api/v1/stock-counts/:id/approve`      | Bearer JWT | Approve and apply count differences       |
 | POST   | `/api/v1/stock-counts/:id/cancel`       | Bearer JWT | Cancel an open stock count                |
+| GET    | `/api/v1/registers`                     | Bearer JWT | List registers                            |
+| POST   | `/api/v1/registers`                     | Bearer JWT | Create register                           |
+| GET    | `/api/v1/registers/:id`                 | Bearer JWT | Register detail                           |
+| PATCH  | `/api/v1/registers/:id`                 | Bearer JWT | Update register                           |
+| DELETE | `/api/v1/registers/:id`                 | Bearer JWT | Delete an unused register                 |
+| POST   | `/api/v1/registers/:id/activate`        | Bearer JWT | Activate register                         |
+| POST   | `/api/v1/registers/:id/deactivate`      | Bearer JWT | Deactivate register                       |
+| POST   | `/api/v1/shifts/open`                   | Bearer JWT | Open a cashier shift                      |
+| GET    | `/api/v1/shifts`                        | Bearer JWT | List cashier shifts                       |
+| GET    | `/api/v1/shifts/current`                | Bearer JWT | Current open shift                        |
+| GET    | `/api/v1/shifts/:id`                    | Bearer JWT | Shift detail                              |
+| POST   | `/api/v1/shifts/:id/close`              | Bearer JWT | Close shift and reconcile cash            |
+| GET    | `/api/v1/sales`                         | Bearer JWT | List sales                                |
+| POST   | `/api/v1/sales`                         | Bearer JWT | Complete a sale and take payment          |
+| GET    | `/api/v1/sales/:id`                     | Bearer JWT | Sale detail                               |
+| POST   | `/api/v1/sales/:id/void`                | Bearer JWT | Void a completed sale                     |
+| GET    | `/api/v1/payments`                      | Bearer JWT | List payments                             |
+| GET    | `/api/v1/payments/:id`                  | Bearer JWT | Payment detail                            |
+| GET    | `/api/v1/discounts`                     | Bearer JWT | List discounts                            |
+| POST   | `/api/v1/discounts`                     | Bearer JWT | Create discount                           |
+| GET    | `/api/v1/discounts/:id`                 | Bearer JWT | Discount detail                           |
+| PATCH  | `/api/v1/discounts/:id`                 | Bearer JWT | Update discount                           |
+| POST   | `/api/v1/discounts/:id/activate`        | Bearer JWT | Activate discount                         |
+| POST   | `/api/v1/discounts/:id/deactivate`      | Bearer JWT | Deactivate discount                       |
+| GET    | `/api/v1/refunds`                       | Bearer JWT | List refunds                              |
+| POST   | `/api/v1/refunds`                       | Bearer JWT | Create refund draft                       |
+| GET    | `/api/v1/refunds/:id`                   | Bearer JWT | Refund detail                             |
+| POST   | `/api/v1/refunds/:id/complete`          | Bearer JWT | Complete refund and restore stock         |
+| POST   | `/api/v1/refunds/:id/cancel`            | Bearer JWT | Cancel refund draft                       |
+| GET    | `/api/v1/receipts/:saleId`              | Bearer JWT | Retrieve or reprint a sale receipt        |
+| POST   | `/api/v1/cash-transactions`             | Bearer JWT | Record cash in or cash out                |
+| GET    | `/api/v1/cash-transactions`             | Bearer JWT | List cash transactions                    |
+| GET    | `/api/v1/cash-transactions/:id`         | Bearer JWT | Cash transaction detail                   |
+| GET    | `/api/v1/held-sales`                    | Bearer JWT | List held sales                           |
+| POST   | `/api/v1/held-sales`                    | Bearer JWT | Hold an unfinished sale                   |
+| GET    | `/api/v1/held-sales/:id`                | Bearer JWT | Held sale detail                          |
+| PATCH  | `/api/v1/held-sales/:id`                | Bearer JWT | Update a held sale                        |
+| POST   | `/api/v1/held-sales/:id/resume`         | Bearer JWT | Resume a held sale                        |
+| POST   | `/api/v1/held-sales/:id/cancel`         | Bearer JWT | Cancel a held sale                        |
 
 List endpoints support `page`, `limit`, `search`, `sortOrder` and module-specific filters.
 `sortBy` is restricted to an allowlist per module. Swagger UI documents the available fields.
@@ -251,11 +296,22 @@ stock movement reads (`stock_movements.view`), write capabilities (`inventory.ad
 permissions (`purchase_orders.*`) and goods receipt permissions (`goods_receipts.*`). Cashiers
 can view warehouses and stock but cannot create or approve inventory operations. Stock keepers
 can draft inventory operations but approval requires `inventory.approve`.
+
+Phase 3 adds register permissions (`registers.*`), shift permissions (`shifts.view`,
+`shifts.open`, `shifts.close`, `shifts.manage`), sales permissions (`sales.view`, `sales.create`,
+`sales.complete`, `sales.void`, `sales.view_all`), payment permissions (`payments.*`), discount
+permissions (`discounts.*`), refund permissions (`refunds.*`), cash permissions
+(`cash_transactions.*`) and receipt permissions (`receipts.view`, `receipts.reprint`). Cashiers
+can open and close their own shifts, sell, take payments, apply allowed discounts, draft refunds
+and record cash movements. Voiding sales and completing refunds require manager-level
+permissions. A cashier cannot access another cashier's held sale unless they have
+`sales.view_all`.
 Store-level access is enforced for store reads/writes, user management, store settings, the
-audit log and every inventory document. Users with `stores.manage` can access every store; other
-users are limited to their assigned stores. SUPER_ADMIN bypasses permission checks. System roles
-cannot be deleted, role assignment cannot grant permissions the actor does not possess, and the
-last active administrator cannot be deleted, deactivated or demoted.
+audit log, every inventory document and every POS document. Register ownership and shift
+ownership are also validated. Users with `stores.manage` can access every store; other users are
+limited to their assigned stores. SUPER_ADMIN bypasses permission checks. System roles cannot be
+deleted, role assignment cannot grant permissions the actor does not possess, and the last active
+administrator cannot be deleted, deactivated or demoted.
 
 ## Testing
 
@@ -273,8 +329,11 @@ category cycles, tax/product validation, settings, role permissions, last-admin 
 audit logging. Phase 2 tests cover warehouse scoping and permissions, stock creation through
 approved adjustments, movement history, purchase order totals, partial receiving, over-receipt
 prevention, duplicate receipt completion, transfers, stock count application, invalid status
-transitions and concurrent stock reductions. Override the test database with
-`TEST_DATABASE_URL`.
+transitions and concurrent stock reductions. Phase 3 tests cover register authorization, opening
+and closing shifts, duplicate open shifts, tax and discount calculations, split payments, cash
+change, insufficient stock, sale idempotency, partial and full refunds, damaged returns without
+restocking, duplicate refund prevention, sale voiding, receipts, cash in/out, held sale access
+and unauthorized operations. Override the test database with `TEST_DATABASE_URL`.
 
 ## Scripts
 
@@ -307,16 +366,26 @@ src/
     audit-logs/     administrative audit trail
     auth/           login, refresh, logout, current user, password change
     brands/         product brands
+    cash-transactions/ cash in and cash out
     categories/     hierarchical categories
     customers/      customer records
+    discounts/      sale and item discounts
     goods-receipts/ receiving stock against purchase orders
     health/         liveness and readiness endpoints
+    held-sales/     temporarily held carts
     inventory/      stock balances, low-stock queries and stock movement helpers
+    payments/       sale payments
     permissions/    permission catalog
+    pos/            shared POS helpers and cash reconciliation
     products/       product catalog
     purchase-orders/ supplier purchase orders
+    receipts/       sale receipts
+    refunds/        refunds and returns
+    registers/      POS registers
     roles/          roles and role permissions
+    sales/          sales, checkout and voiding
     settings/       global and store settings
+    shifts/         cashier shifts
     stock-adjustments/ manual stock corrections
     stock-counts/   physical stock counts
     stock-movements/ permanent movement history
@@ -332,7 +401,7 @@ src/
   app.ts            Express app assembly
   server.ts         process startup and graceful shutdown
 prisma/
-  schema.prisma     Phase 1 and Phase 2 data model
+  schema.prisma     Phase 1, Phase 2 and Phase 3 data model
   migrations/       committed SQL migrations (including data-preserving upgrades)
   seed.ts           idempotent seed for roles, permissions, admin and defaults
 prisma.config.ts    Prisma CLI configuration (datasource, migrations, seed)
@@ -387,6 +456,36 @@ does not generate or seed automatically during `migrate dev`; run each step expl
   (global plus optional store override). The API also accepts an explicit `threshold` query
   parameter. Stock rows track `reservedQuantity` for future reservation flows; no reservation
   endpoints exist yet.
+- **POS checkout**: sale prices, discounts and taxes are always recalculated on the server. The
+  request only supplies product IDs, quantities and optional discounts. A sale requires an open
+  shift on the register; stock is deducted from the selected warehouse or the store's default
+  active warehouse. Sale, items, payments, SALE stock movements and held-sale status are written
+  in one transaction with conditional stock updates. An optional idempotency key returns the
+  existing sale for a retried checkout.
+- **Tax and discounts**: product tax can be percentage or fixed and inclusive or exclusive.
+  Line discounts apply to the gross line amount; order discounts are allocated across lines
+  proportionally so refunds and line totals remain consistent. Discount codes enforce active
+  dates, minimum purchase and maximum discount. Manual discounts require `discounts.apply`.
+- **Payments**: split payments are supported. Cash change is calculated only when cash received
+  covers it. Bank transfer and QR payments are marked completed only when the request explicitly
+  confirms them with a reference number; card numbers and CVV data are never accepted or stored.
+- **Shift reconciliation**: expected cash is opening cash plus cash payments, minus sale change,
+  plus cash in, minus cash out and minus cash refunds recorded during the shift. Voided sales are
+  excluded from the shift in which they were made; a sale voided in a later shift is deducted
+  from that later shift. Actual cash and the difference are stored on close.
+- **Refunds**: refunds are drafted, then completed with `refunds.approve` and `payments.refund`.
+  Quantities and amounts are validated against the original sale item and protected by
+  conditional updates. `restock` controls whether sellable stock is restored; damaged returns do
+  not restore stock. Refunds allocate amounts across payments and update sale and payment status.
+- **Voiding**: only completed sales can be voided. The sale is preserved with void metadata,
+  stock is restored with `SALE_RETURN` movements, payments are marked refunded and the void is
+  attributed to the current open shift. External provider reversals are not implemented.
+- **Held sales**: carts are stored as validated JSON and do not affect stock. Prices, discounts,
+  taxes and stock are revalidated when the cart is checked out. Cashiers can only see their own
+  held sales unless they have `sales.view_all`.
+- **Receipts**: receipts are generated as printer-friendly JSON from the immutable sale record.
+  The receipt footer uses `receipt.footer` with store-level override support. Retrieval does not
+  modify the sale; reprinting requires `receipts.reprint`.
 - **Errors**: thrown `AppError`s and Zod errors are converted centrally. Unexpected errors return
   a generic message; stack traces are never sent to clients.
 - **Logging**: Pino redacts authorization headers, cookies, passwords and tokens.

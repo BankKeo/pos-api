@@ -60,6 +60,57 @@ enum StockCountStatus {
   CANCELLED
 }
 
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum SaleStatus {
+  DRAFT
+  COMPLETED
+  VOIDED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  QR_PAYMENT
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum RefundStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+}
+
+enum CashTransactionType {
+  CASH_IN
+  CASH_OUT
+}
+
+enum HeldSaleStatus {
+  ON_HOLD
+  RESUMED
+  CANCELLED
+}
+
 model Store {
   id          String   @id @default(uuid()) @db.Uuid
   name        String
@@ -81,6 +132,11 @@ model Store {
   auditLogs      AuditLog[]
   warehouses     Warehouse[]
   purchaseOrders PurchaseOrder[]
+  registers      Register[]
+  shifts         Shift[]
+  sales          Sale[]
+  refunds        Refund[]
+  heldSales      HeldSale[]
 
   @@index([name])
   @@map("stores")
@@ -115,6 +171,14 @@ model User {
   approvedStockTransfers StockTransfer[]   @relation("StockTransferApprovedBy")
   stockCounts            StockCount[]      @relation("StockCountCreatedBy")
   approvedStockCounts    StockCount[]      @relation("StockCountApprovedBy")
+
+  cashierShifts    Shift[]           @relation("ShiftCashier")
+  closedShifts     Shift[]           @relation("ShiftClosedBy")
+  sales            Sale[]            @relation("SaleCashier")
+  voidedSales      Sale[]            @relation("SaleVoidedBy")
+  refunds          Refund[]          @relation("RefundCashier")
+  cashTransactions CashTransaction[] @relation("CashTransactionCreatedBy")
+  heldSales        HeldSale[]        @relation("HeldSaleCashier")
 
   @@index([name])
   @@index([defaultStoreId])
@@ -220,6 +284,9 @@ model Customer {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  sales     Sale[]
+  heldSales HeldSale[]
 
   @@index([name])
   @@index([phone])
@@ -352,6 +419,8 @@ model Product {
   goodsReceiptItems    GoodsReceiptItem[]
   stockTransferItems   StockTransferItem[]
   stockCountItems      StockCountItem[]
+  saleItems            SaleItem[]
+  refundItems          RefundItem[]
 
   @@index([name])
   @@index([categoryId])
@@ -429,6 +498,7 @@ model Warehouse {
   transfersFrom    StockTransfer[]   @relation("TransferFromWarehouse")
   transfersTo      StockTransfer[]   @relation("TransferToWarehouse")
   stockCounts      StockCount[]
+  sales            Sale[]
 
   @@unique([storeId, code])
   @@index([storeId])
@@ -695,4 +765,284 @@ model StockCountItem {
   @@unique([stockCountId, productId])
   @@index([productId])
   @@map("stock_count_items")
+}
+
+model Register {
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @db.Uuid
+  name        String
+  code        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  shifts    Shift[]
+  sales     Sale[]
+  heldSales HeldSale[]
+
+  @@unique([storeId, code])
+  @@index([storeId])
+  @@index([name])
+  @@map("registers")
+}
+
+model Shift {
+  id             String      @id @default(uuid()) @db.Uuid
+  shiftNumber    String      @unique
+  storeId        String      @db.Uuid
+  registerId     String      @db.Uuid
+  cashierId      String      @db.Uuid
+  openedAt       DateTime    @default(now())
+  closedAt       DateTime?
+  openingCash    Decimal     @db.Decimal(14, 2)
+  expectedCash   Decimal?    @db.Decimal(14, 2)
+  actualCash     Decimal?    @db.Decimal(14, 2)
+  cashDifference Decimal?    @db.Decimal(14, 2)
+  status         ShiftStatus @default(OPEN)
+  note           String?
+  closedBy       String?     @db.Uuid
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  store            Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  register         Register          @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  cashier          User              @relation("ShiftCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  closedByUser     User?             @relation("ShiftClosedBy", fields: [closedBy], references: [id], onDelete: SetNull)
+  sales            Sale[]
+  voidedSales      Sale[]            @relation("SaleVoidShift")
+  cashTransactions CashTransaction[]
+  refunds          Refund[]
+  heldSales        HeldSale[]
+
+  @@index([storeId])
+  @@index([registerId])
+  @@index([cashierId])
+  @@index([status])
+  @@index([openedAt])
+  @@map("shifts")
+}
+
+model Sale {
+  id             String     @id @default(uuid()) @db.Uuid
+  saleNumber     String     @unique
+  idempotencyKey String?    @unique
+  storeId        String     @db.Uuid
+  registerId     String     @db.Uuid
+  shiftId        String     @db.Uuid
+  cashierId      String     @db.Uuid
+  customerId     String?    @db.Uuid
+  warehouseId    String     @db.Uuid
+  subtotal       Decimal    @db.Decimal(14, 2)
+  discountAmount Decimal    @default(0) @db.Decimal(14, 2)
+  taxAmount      Decimal    @default(0) @db.Decimal(14, 2)
+  totalAmount    Decimal    @db.Decimal(14, 2)
+  paidAmount     Decimal    @default(0) @db.Decimal(14, 2)
+  changeAmount   Decimal    @default(0) @db.Decimal(14, 2)
+  status         SaleStatus @default(DRAFT)
+  discountId     String?    @db.Uuid
+  discountCode   String?
+  discountName   String?
+  note           String?
+  soldAt         DateTime?
+  voidedAt       DateTime?
+  voidedBy       String?    @db.Uuid
+  voidReason     String?
+  voidShiftId    String?    @db.Uuid
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  store        Store      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  register     Register   @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  shift        Shift      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  voidShift    Shift?     @relation("SaleVoidShift", fields: [voidShiftId], references: [id], onDelete: SetNull)
+  cashier      User       @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  voidedByUser User?      @relation("SaleVoidedBy", fields: [voidedBy], references: [id], onDelete: SetNull)
+  customer     Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  discount     Discount?  @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  items        SaleItem[]
+  payments     Payment[]
+  refunds      Refund[]
+
+  @@index([storeId, soldAt])
+  @@index([registerId])
+  @@index([shiftId])
+  @@index([cashierId])
+  @@index([customerId])
+  @@index([status])
+  @@index([soldAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  saleId           String  @db.Uuid
+  productId        String  @db.Uuid
+  productName      String
+  sku              String
+  barcode          String?
+  quantity         Decimal @db.Decimal(18, 4)
+  unitPrice        Decimal @db.Decimal(12, 2)
+  costPrice        Decimal @db.Decimal(12, 2)
+  discountAmount   Decimal @default(0) @db.Decimal(14, 2)
+  taxRate          Decimal @default(0) @db.Decimal(12, 4)
+  taxAmount        Decimal @default(0) @db.Decimal(14, 2)
+  lineSubtotal     Decimal @db.Decimal(14, 2)
+  lineTotal        Decimal @db.Decimal(14, 2)
+  trackInventory   Boolean @default(true)
+  discountId       String? @db.Uuid
+  discountCode     String?
+  discountName     String?
+  refundedQuantity Decimal @default(0) @db.Decimal(18, 4)
+  refundedAmount   Decimal @default(0) @db.Decimal(14, 2)
+
+  sale        Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  discount    Discount?    @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  refundItems RefundItem[]
+
+  @@unique([saleId, productId])
+  @@index([productId])
+  @@map("sale_items")
+}
+
+model Discount {
+  id                String       @id @default(uuid()) @db.Uuid
+  name              String
+  code              String       @unique
+  type              DiscountType
+  value             Decimal      @db.Decimal(12, 4)
+  startDate         DateTime?
+  endDate           DateTime?
+  minPurchaseAmount Decimal      @default(0) @db.Decimal(14, 2)
+  maxDiscountAmount Decimal?     @db.Decimal(14, 2)
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  sales     Sale[]
+  saleItems SaleItem[]
+
+  @@index([name])
+  @@index([isActive])
+  @@map("discounts")
+}
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  paymentNumber   String        @unique
+  saleId          String        @db.Uuid
+  method          PaymentMethod
+  amount          Decimal       @db.Decimal(14, 2)
+  referenceNumber String?
+  status          PaymentStatus @default(PENDING)
+  refundedAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@index([method])
+  @@index([status])
+  @@map("payments")
+}
+
+model Refund {
+  id            String        @id @default(uuid()) @db.Uuid
+  refundNumber  String        @unique
+  saleId        String        @db.Uuid
+  storeId       String        @db.Uuid
+  shiftId       String        @db.Uuid
+  cashierId     String        @db.Uuid
+  reason        String
+  refundAmount  Decimal       @db.Decimal(14, 2)
+  paymentMethod PaymentMethod
+  status        RefundStatus  @default(DRAFT)
+  refundedAt    DateTime?
+  createdAt     DateTime      @default(now())
+
+  sale    Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  shift   Shift        @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  cashier User         @relation("RefundCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  items   RefundItem[]
+
+  @@index([saleId])
+  @@index([storeId])
+  @@index([shiftId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("refunds")
+}
+
+model RefundItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  refundId     String  @db.Uuid
+  saleItemId   String  @db.Uuid
+  productId    String  @db.Uuid
+  quantity     Decimal @db.Decimal(18, 4)
+  unitPrice    Decimal @db.Decimal(12, 2)
+  refundAmount Decimal @db.Decimal(14, 2)
+  restock      Boolean @default(true)
+
+  refund   Refund   @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  saleItem SaleItem @relation(fields: [saleItemId], references: [id], onDelete: Restrict)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([refundId, saleItemId])
+  @@index([saleItemId])
+  @@index([productId])
+  @@map("refund_items")
+}
+
+model CashTransaction {
+  id                String              @id @default(uuid()) @db.Uuid
+  transactionNumber String              @unique
+  shiftId           String              @db.Uuid
+  type              CashTransactionType
+  amount            Decimal             @db.Decimal(14, 2)
+  reason            String
+  note              String?
+  createdBy         String              @db.Uuid
+  createdAt         DateTime            @default(now())
+
+  shift         Shift @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  createdByUser User  @relation("CashTransactionCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([shiftId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("cash_transactions")
+}
+
+model HeldSale {
+  id         String         @id @default(uuid()) @db.Uuid
+  storeId    String         @db.Uuid
+  registerId String         @db.Uuid
+  shiftId    String?        @db.Uuid
+  cashierId  String         @db.Uuid
+  customerId String?        @db.Uuid
+  items      Json
+  note       String?
+  status     HeldSaleStatus @default(ON_HOLD)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  register Register  @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  shift    Shift?    @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  cashier  User      @relation("HeldSaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([storeId])
+  @@index([registerId])
+  @@index([shiftId])
+  @@index([cashierId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("held_sales")
 }
