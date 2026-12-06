@@ -12,11 +12,10 @@ Phase 2 (inventory management) adds warehouses, per-warehouse stock balances, pe
 movements, stock adjustments, purchase orders, partial goods receiving, warehouse transfers and
 physical stock counts. Every stock change is transactional and recorded in the movement history.
 
-Phase 3 (POS operations) adds registers, cashier shifts, sales with line and order discounts,
-split payments, refunds, receipts, cash in/out, held sales and sale voiding. Checkout is atomic:
-stock is deducted, SALE movements are written and payments are recorded in the same database
-transaction. Shift cash reconciliation is calculated from the recorded sales, refunds and cash
-movements.
+Phase 3 (POS operations) adds registers, sales with line and order discounts, split payments,
+refunds, receipts, cash in/out, held sales and sale voiding. Checkout is atomic: stock is
+deducted, SALE movements are written and payments are recorded in the same database
+transaction.
 
 Phase 4 (reports and financial management) adds sales, product, category, profit, inventory,
 stock movement, payment, cashier, refund and daily reports plus expense categories and expenses.
@@ -246,11 +245,6 @@ endpoints add `meta`). Errors use:
 | DELETE | `/api/v1/registers/:id`                 | Bearer JWT | Delete an unused register                 |
 | POST   | `/api/v1/registers/:id/activate`        | Bearer JWT | Activate register                         |
 | POST   | `/api/v1/registers/:id/deactivate`      | Bearer JWT | Deactivate register                       |
-| POST   | `/api/v1/shifts/open`                   | Bearer JWT | Open a cashier shift                      |
-| GET    | `/api/v1/shifts`                        | Bearer JWT | List cashier shifts                       |
-| GET    | `/api/v1/shifts/current`                | Bearer JWT | Current open shift                        |
-| GET    | `/api/v1/shifts/:id`                    | Bearer JWT | Shift detail                              |
-| POST   | `/api/v1/shifts/:id/close`              | Bearer JWT | Close shift and reconcile cash            |
 | GET    | `/api/v1/sales`                         | Bearer JWT | List sales                                |
 | POST   | `/api/v1/sales`                         | Bearer JWT | Complete a sale and take payment          |
 | GET    | `/api/v1/sales/:id`                     | Bearer JWT | Sale detail                               |
@@ -325,15 +319,13 @@ permissions (`purchase_orders.*`) and goods receipt permissions (`goods_receipts
 can view warehouses and stock but cannot create or approve inventory operations. Stock keepers
 can draft inventory operations but approval requires `inventory.approve`.
 
-Phase 3 adds register permissions (`registers.*`), shift permissions (`shifts.view`,
-`shifts.open`, `shifts.close`, `shifts.manage`), sales permissions (`sales.view`, `sales.create`,
+Phase 3 adds register permissions (`registers.*`), sales permissions (`sales.view`, `sales.create`,
 `sales.complete`, `sales.void`, `sales.view_all`), payment permissions (`payments.*`), discount
 permissions (`discounts.*`), refund permissions (`refunds.*`), cash permissions
 (`cash_transactions.*`) and receipt permissions (`receipts.view`, `receipts.reprint`). Cashiers
-can open and close their own shifts, sell, take payments, apply allowed discounts, draft refunds
-and record cash movements. Voiding sales and completing refunds require manager-level
-permissions. A cashier cannot access another cashier's held sale unless they have
-`sales.view_all`.
+can sell, take payments, apply allowed discounts, draft refunds and record cash movements.
+Voiding sales and completing refunds require manager-level permissions. A cashier cannot access
+another cashier's held sale unless they have `sales.view_all`.
 
 Phase 4 adds `reports.view`, `reports.profit.view`, and `expenses.view`, `expenses.create`,
 `expenses.update`, `expenses.delete`. General reports use `reports.view`; profit, cost of goods,
@@ -341,8 +333,8 @@ financial summaries and daily financial summaries require `reports.profit.view`.
 management uses the `expenses.*` permissions and stays store-scoped.
 Store-level access is enforced for store reads/writes, user management, store settings, the
 audit log, every inventory document, every POS document and every report or expense. Register
-ownership and shift ownership are also validated. Users with `stores.manage` can access every
-store; other users are limited to their assigned stores. SUPER_ADMIN bypasses permission checks.
+ownership is also validated. Users with `stores.manage` can access every store; other users are
+limited to their assigned stores. SUPER_ADMIN bypasses permission checks.
 System roles cannot be deleted, role assignment cannot grant permissions the actor does not
 possess, and the last active administrator cannot be deleted, deactivated or demoted.
 
@@ -362,11 +354,10 @@ category cycles, tax/product validation, settings, role permissions, last-admin 
 audit logging. Phase 2 tests cover warehouse scoping and permissions, stock creation through
 approved adjustments, movement history, purchase order totals, partial receiving, over-receipt
 prevention, duplicate receipt completion, transfers, stock count application, invalid status
-transitions and concurrent stock reductions. Phase 3 tests cover register authorization, opening
-and closing shifts, duplicate open shifts, tax and discount calculations, split payments, cash
-change, insufficient stock, sale idempotency, partial and full refunds, damaged returns without
-restocking, duplicate refund prevention, sale voiding, receipts, cash in/out, held sale access
-and unauthorized operations. Phase 4 tests cover sales/refund totals, date filters, historical
+transitions and concurrent stock reductions. Phase 3 tests cover register authorization, tax and
+discount calculations, split payments, cash change, insufficient stock, sale idempotency, partial
+and full refunds, damaged returns without restocking, duplicate refund prevention, sale voiding,
+receipts, cash in/out, held sale access and unauthorized operations. Phase 4 tests cover sales/refund totals, date filters, historical
 profit and cost of goods calculations, payment summaries, inventory valuation, stock movement
 totals, cashier performance, expense CRUD, daily financial summaries, report permissions and
 store-level access. Override the test database with `TEST_DATABASE_URL`.
@@ -424,7 +415,6 @@ src/
     roles/          roles and role permissions
     sales/          sales, checkout and voiding
     settings/       global and store settings
-    shifts/         cashier shifts
     stock-adjustments/ manual stock corrections
     stock-counts/   physical stock counts
     stock-movements/ permanent movement history
@@ -496,11 +486,10 @@ does not generate or seed automatically during `migrate dev`; run each step expl
   parameter. Stock rows track `reservedQuantity` for future reservation flows; no reservation
   endpoints exist yet.
 - **POS checkout**: sale prices, discounts and taxes are always recalculated on the server. The
-  request only supplies product IDs, quantities and optional discounts. A sale requires an open
-  shift on the register; stock is deducted from the selected warehouse or the store's default
-  active warehouse. Sale, items, payments, SALE stock movements and held-sale status are written
-  in one transaction with conditional stock updates. An optional idempotency key returns the
-  existing sale for a retried checkout.
+  request only supplies product IDs, quantities and optional discounts. Stock is deducted from
+  the selected warehouse or the store's default active warehouse. Sale, items, payments, SALE
+  stock movements and held-sale status are written in one transaction with conditional stock
+  updates. An optional idempotency key returns the existing sale for a retried checkout.
 - **Tax and discounts**: product tax can be percentage or fixed and inclusive or exclusive.
   Line discounts apply to the gross line amount; order discounts are allocated across lines
   proportionally so refunds and line totals remain consistent. Discount codes enforce active
@@ -508,17 +497,13 @@ does not generate or seed automatically during `migrate dev`; run each step expl
 - **Payments**: split payments are supported. Cash change is calculated only when cash received
   covers it. Bank transfer and QR payments are marked completed only when the request explicitly
   confirms them with a reference number; card numbers and CVV data are never accepted or stored.
-- **Shift reconciliation**: expected cash is opening cash plus cash payments, minus sale change,
-  plus cash in, minus cash out and minus cash refunds recorded during the shift. Voided sales are
-  excluded from the shift in which they were made; a sale voided in a later shift is deducted
-  from that later shift. Actual cash and the difference are stored on close.
 - **Refunds**: refunds are drafted, then completed with `refunds.approve` and `payments.refund`.
   Quantities and amounts are validated against the original sale item and protected by
   conditional updates. `restock` controls whether sellable stock is restored; damaged returns do
   not restore stock. Refunds allocate amounts across payments and update sale and payment status.
 - **Voiding**: only completed sales can be voided. The sale is preserved with void metadata,
-  stock is restored with `SALE_RETURN` movements, payments are marked refunded and the void is
-  attributed to the current open shift. External provider reversals are not implemented.
+  stock is restored with `SALE_RETURN` movements and payments are marked refunded. External
+  provider reversals are not implemented.
 - **Held sales**: carts are stored as validated JSON and do not affect stock. Prices, discounts,
   taxes and stock are revalidated when the cart is checked out. Cashiers can only see their own
   held sales unless they have `sales.view_all`.
@@ -545,11 +530,9 @@ does not generate or seed automatically during `migrate dev`; run each step expl
   payment method, date, description, optional reference, amount and the recording user. A
   date-only expense is converted to UTC using the store timezone. Expense categories in use
   cannot be deleted.
-- **Daily financial summary**: groups sales, payment methods, refunds, expenses, cash in/out and
-  shift opening cash by local calendar day and store. Expected cash balance is opening cash for
-  shifts opened that day plus cash sales minus sale change plus cash in minus cash out minus cash
-  refunds. It covers that day's shift activity and does not carry forward cash balances from
-  earlier days. Summary generation never modifies historical transactions.
+- **Daily financial summary**: groups sales, payment methods, refunds, expenses and cash in/out
+  by local calendar day and store. Cash movements are stored directly against a store and
+  optional register. Summary generation never modifies historical transactions.
 - **Errors**: thrown `AppError`s and Zod errors are converted centrally. Unexpected errors return
   a generic message; stack traces are never sent to clients.
 - **Logging**: Pino redacts authorization headers, cookies, passwords and tokens.

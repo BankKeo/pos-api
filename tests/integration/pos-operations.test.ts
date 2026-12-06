@@ -28,7 +28,6 @@ describeDb('Phase 3 POS operations API', () => {
   let productB: Ref;
   let customer: Ref;
   let discount: Ref;
-  let shiftId = '';
   let saleId = '';
   let saleItemAId = '';
   let saleItemBId = '';
@@ -209,23 +208,16 @@ describeDb('Phase 3 POS operations API', () => {
       .send({ settings: { 'receipt.footer': 'Thank you for your visit' } });
     expect(footer.status).toBe(200);
 
-    const shift = await request(app)
-      .post('/api/v1/shifts/open')
-      .set(bearer(cashierToken))
-      .send({ registerId: registerA.id, openingCash: '100.00' });
-    expect(shift.status).toBe(201);
-    shiftId = shift.body.data.id;
-
     const cashIn = await request(app)
       .post('/api/v1/cash-transactions')
       .set(bearer(cashierToken))
-      .send({ type: 'CASH_IN', amount: '20.00', reason: 'Float addition' });
+      .send({ storeId: storeA.id, registerId: registerA.id, type: 'CASH_IN', amount: '20.00', reason: 'Float addition' });
     expect(cashIn.status).toBe(201);
 
     const cashOut = await request(app)
       .post('/api/v1/cash-transactions')
       .set(bearer(cashierToken))
-      .send({ type: 'CASH_OUT', amount: '5.00', reason: 'Petty cash' });
+      .send({ storeId: storeA.id, registerId: registerA.id, type: 'CASH_OUT', amount: '5.00', reason: 'Petty cash' });
     expect(cashOut.status).toBe(201);
   });
 
@@ -257,24 +249,13 @@ describeDb('Phase 3 POS operations API', () => {
     expect(removed.status).toBe(204);
   });
 
-  it('opens a shift, records cash movements and prevents duplicate open shifts', async () => {
-    const current = await request(app).get('/api/v1/shifts/current').set(bearer(cashierToken));
-    expect(current.status).toBe(200);
-    expect(current.body.data.id).toBe(shiftId);
-    expect(num(current.body.data.expectedCash)).toBe(115);
-
-    const duplicate = await request(app)
-      .post('/api/v1/shifts/open')
-      .set(bearer(adminToken))
-      .send({ registerId: registerA.id, openingCash: '10.00' });
-    expect(duplicate.status).toBe(409);
-    expect(duplicate.body.error.code).toBe('SHIFT_ALREADY_OPEN');
-
+  it('records and lists cash movements by store', async () => {
     const transactions = await request(app)
-      .get(`/api/v1/cash-transactions?shiftId=${shiftId}`)
+      .get(`/api/v1/cash-transactions?storeId=${storeA.id}`)
       .set(bearer(cashierToken));
     expect(transactions.status).toBe(200);
     expect(transactions.body.data).toHaveLength(2);
+    expect(transactions.body.data[0].storeId).toBe(storeA.id);
   });
 
   it('completes a sale with tax, discount, split payments and inventory deduction', async () => {
@@ -720,31 +701,8 @@ describeDb('Phase 3 POS operations API', () => {
     expect(num(inventory.body.data[0].quantity)).toBe(49);
   });
 
-  it('closes the shift with server-calculated expected cash', async () => {
-    const current = await request(app).get('/api/v1/shifts/current').set(bearer(cashierToken));
-    expect(current.status).toBe(200);
-    expect(num(current.body.data.expectedCash)).toBe(110);
-
-    const closed = await request(app)
-      .post(`/api/v1/shifts/${shiftId}/close`)
-      .set(bearer(cashierToken))
-      .send({ actualCash: '110.00' });
-    expect(closed.status).toBe(200);
-    expect(closed.body.data.status).toBe('CLOSED');
-    expect(num(closed.body.data.expectedCash)).toBe(110);
-    expect(num(closed.body.data.actualCash)).toBe(110);
-    expect(num(closed.body.data.cashDifference)).toBe(0);
-
-    const duplicate = await request(app)
-      .post(`/api/v1/shifts/${shiftId}/close`)
-      .set(bearer(cashierToken))
-      .send({ actualCash: '110.00' });
-    expect(duplicate.status).toBe(409);
-
-    const noCurrent = await request(app).get('/api/v1/shifts/current').set(bearer(cashierToken));
-    expect(noCurrent.status).toBe(404);
-
-    const saleAfterClose = await request(app)
+  it('sells without a shift and protects registers with history', async () => {
+    const sale = await request(app)
       .post('/api/v1/sales')
       .set(bearer(cashierToken))
       .send({
@@ -753,8 +711,7 @@ describeDb('Phase 3 POS operations API', () => {
         items: [{ productId: productB.id, quantity: '1' }],
         payments: [{ method: 'CASH', amount: '5.00' }],
       });
-    expect(saleAfterClose.status).toBe(409);
-    expect(saleAfterClose.body.error.code).toBe('NO_OPEN_SHIFT');
+    expect(sale.status).toBe(201);
 
     const removeRegister = await request(app)
       .delete(`/api/v1/registers/${registerA.id}`)

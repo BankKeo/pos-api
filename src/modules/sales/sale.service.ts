@@ -7,7 +7,6 @@ import { recordAudit } from '../../utils/audit.js';
 import { paginatedResponse, paginationArgs } from '../../utils/pagination.js';
 import { generateDocumentNumber, moveStock, userSummary } from '../inventory/inventory.helpers.js';
 import {
-  getOpenShiftForRegister,
   getRegisterForStore,
   resolveSaleWarehouse,
   type Transaction,
@@ -25,7 +24,6 @@ import type { DiscountRule } from '../discounts/discount.calculator.js';
 const saleDetail = {
   store: { select: { id: true, name: true, code: true, address: true, phone: true, email: true } },
   register: { select: { id: true, storeId: true, name: true, code: true } },
-  shift: { select: { id: true, shiftNumber: true, status: true, openedAt: true, closedAt: true } },
   cashier: { select: userSummary },
   voidedByUser: { select: userSummary },
   customer: { select: { id: true, name: true, code: true, phone: true } },
@@ -130,7 +128,6 @@ export async function listSales(actor: AuthUser, query: SaleListQuery) {
     ...(hasAllStoreAccess(actor) ? {} : { storeId: { in: actor.storeIds } }),
     ...(query.storeId ? { storeId: query.storeId } : {}),
     ...(query.registerId ? { registerId: query.registerId } : {}),
-    ...(query.shiftId ? { shiftId: query.shiftId } : {}),
     ...(query.cashierId ? { cashierId: query.cashierId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
     ...(query.status ? { status: query.status } : {}),
@@ -201,7 +198,6 @@ export async function createSale(actor: AuthUser, input: CreateSaleInput, ipAddr
       }
 
       const register = await getRegisterForStore(tx, store.id, input.registerId, true);
-      const shift = await getOpenShiftForRegister(tx, register.id, actor);
       const warehouse = await resolveSaleWarehouse(tx, store.id, input.warehouseId);
 
       let customer = null;
@@ -345,8 +341,7 @@ export async function createSale(actor: AuthUser, input: CreateSaleInput, ipAddr
           idempotencyKey: input.idempotencyKey,
           storeId: store.id,
           registerId: register.id,
-          shiftId: shift.id,
-          cashierId: shift.cashierId,
+          cashierId: actor.id,
           customerId: customer?.id,
           warehouseId: warehouse.id,
           subtotal: priced.subtotal,
@@ -464,8 +459,6 @@ export async function voidSale(
   }
 
   const sale = await prisma.$transaction(async (tx) => {
-    const shift = await getOpenShiftForRegister(tx, existing.registerId, actor);
-
     const voided = await tx.sale.updateMany({
       where: { id, status: 'COMPLETED' },
       data: {
@@ -473,7 +466,6 @@ export async function voidSale(
         voidedAt: new Date(),
         voidedBy: actor.id,
         voidReason: input.reason,
-        voidShiftId: shift.id,
       },
     });
 

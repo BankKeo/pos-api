@@ -53,7 +53,6 @@ export const heldSaleListQuerySchema = z
     ...paginationFields,
     storeId: uuidSchema.optional(),
     registerId: uuidSchema.optional(),
-    shiftId: uuidSchema.optional(),
     cashierId: uuidSchema.optional(),
     customerId: uuidSchema.optional(),
     status: z.enum(['ON_HOLD', 'RESUMED', 'CANCELLED']).optional(),

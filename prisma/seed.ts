@@ -414,30 +414,6 @@ const permissions: PermissionSeed[] = [
     description: 'Delete unused registers',
   },
   {
-    code: 'shifts.view',
-    name: 'View shifts',
-    module: 'SHIFTS',
-    description: 'List and view cashier shifts',
-  },
-  {
-    code: 'shifts.open',
-    name: 'Open shifts',
-    module: 'SHIFTS',
-    description: 'Open a cashier shift',
-  },
-  {
-    code: 'shifts.close',
-    name: 'Close shifts',
-    module: 'SHIFTS',
-    description: 'Close a cashier shift',
-  },
-  {
-    code: 'shifts.manage',
-    name: 'Manage shifts',
-    module: 'SHIFTS',
-    description: 'Manage shifts belonging to other cashiers',
-  },
-  {
     code: 'sales.view',
     name: 'View sales',
     module: 'SALES',
@@ -646,10 +622,6 @@ const roles: RoleSeed[] = [
       'registers.create',
       'registers.update',
       'registers.delete',
-      'shifts.view',
-      'shifts.open',
-      'shifts.close',
-      'shifts.manage',
       'sales.view',
       'sales.view_all',
       'sales.create',
@@ -690,9 +662,6 @@ const roles: RoleSeed[] = [
       'warehouses.view',
       'inventory.view',
       'registers.view',
-      'shifts.view',
-      'shifts.open',
-      'shifts.close',
       'sales.view',
       'sales.create',
       'sales.complete',
@@ -738,7 +707,6 @@ const roles: RoleSeed[] = [
       'stock_transfers.view',
       'stock_counts.view',
       'registers.view',
-      'shifts.view',
       'sales.view',
       'payments.view',
       'receipts.view',
@@ -781,7 +749,6 @@ interface SeededSale {
   id: string;
   saleNumber: string;
   storeId: string;
-  shiftId: string;
   cashierId: string;
   paymentMethod: 'CASH' | 'CARD' | 'QR_PAYMENT';
   soldAt: Date;
@@ -1636,7 +1603,6 @@ async function seedCoffeeShopData(input: {
     const key = dateKey(day);
     const register = isToday || offset % 7 === 4 ? (registers[1] ?? registerFront) : registerFront;
     const cashier = cashiers[offset % cashiers.length] ?? cashierId;
-    const shiftNumber = `SHIFT-${key}-${register.code}`;
 
     const openedAt = isToday
       ? new Date(now.getTime() - 3 * 60 * 60 * 1000)
@@ -1645,35 +1611,11 @@ async function seedCoffeeShopData(input: {
       ? now
       : new Date(day.getTime() + 17 * 60 * 60 * 1000 + Math.floor(random() * 30) * 60 * 1000);
 
-    const existingShift = await prisma.shift.findUnique({
-      where: { shiftNumber },
-      select: { id: true, status: true, openingCash: true },
-    });
-
-    const shift =
-      existingShift ??
-      (await prisma.shift.create({
-        data: {
-          shiftNumber,
-          storeId,
-          registerId: register.id,
-          cashierId: cashier,
-          openedAt,
-          openingCash: '200.00',
-          note: isToday ? 'Morning shift' : 'Scheduled store shift',
-          createdAt: openedAt,
-        },
-        select: { id: true, status: true, openingCash: true },
-      }));
-
     const weekday = day.getUTCDay();
     const weekendBoost = weekday === 0 || weekday === 6 ? 4 : 0;
     const saleCount = isToday
       ? 3 + Math.floor(random() * 3)
       : 6 + Math.floor(random() * 5) + weekendBoost;
-
-    let cashReceived = 0;
-    let changeTotal = 0;
 
     for (let index = 0; index < saleCount; index += 1) {
       const saleNumber = `SALE-${key}-${String(index + 1).padStart(3, '0')}`;
@@ -1807,7 +1749,6 @@ async function seedCoffeeShopData(input: {
           saleNumber,
           storeId,
           registerId: register.id,
-          shiftId: shift.id,
           cashierId: cashier,
           customerId: customer?.id ?? null,
           warehouseId: mainWarehouse.id,
@@ -1867,16 +1808,10 @@ async function seedCoffeeShopData(input: {
         });
       }
 
-      if (paymentMethod === 'CASH') {
-        cashReceived = round2(cashReceived + tendered);
-        changeTotal = round2(changeTotal + change);
-      }
-
       seededSales.push({
         id: sale.id,
         saleNumber: sale.saleNumber,
         storeId,
-        shiftId: shift.id,
         cashierId: cashier,
         paymentMethod,
         soldAt,
@@ -1891,9 +1826,6 @@ async function seedCoffeeShopData(input: {
     }
 
     // A few realistic cash drawer movements.
-    let cashIn = 0;
-    let cashOut = 0;
-
     if (offset === 11) {
       const existing = await prisma.cashTransaction.findUnique({
         where: { transactionNumber: `COUT-${key}-01` },
@@ -1904,7 +1836,8 @@ async function seedCoffeeShopData(input: {
         await prisma.cashTransaction.create({
           data: {
             transactionNumber: `COUT-${key}-01`,
-            shiftId: shift.id,
+            storeId,
+            registerId: register.id,
             type: 'CASH_OUT',
             amount: '40.00',
             reason: 'Petty cash — milk and ice run',
@@ -1912,7 +1845,6 @@ async function seedCoffeeShopData(input: {
             createdAt: new Date(openedAt.getTime() + 2 * 60 * 60 * 1000),
           },
         });
-        cashOut = round2(cashOut + 40);
       }
     }
 
@@ -1926,7 +1858,8 @@ async function seedCoffeeShopData(input: {
         await prisma.cashTransaction.create({
           data: {
             transactionNumber: `CIN-${key}-01`,
-            shiftId: shift.id,
+            storeId,
+            registerId: register.id,
             type: 'CASH_IN',
             amount: '100.00',
             reason: 'Change fund top-up',
@@ -1934,7 +1867,6 @@ async function seedCoffeeShopData(input: {
             createdAt: new Date(openedAt.getTime() + 30 * 60 * 1000),
           },
         });
-        cashIn = round2(cashIn + 100);
       }
     }
 
@@ -1948,7 +1880,8 @@ async function seedCoffeeShopData(input: {
         await prisma.cashTransaction.create({
           data: {
             transactionNumber: `COUT-${key}-02`,
-            shiftId: shift.id,
+            storeId,
+            registerId: register.id,
             type: 'CASH_OUT',
             amount: '25.15',
             reason: 'Cleaning supplies',
@@ -1956,30 +1889,7 @@ async function seedCoffeeShopData(input: {
             createdAt: new Date(openedAt.getTime() + 4 * 60 * 60 * 1000),
           },
         });
-        cashOut = round2(cashOut + 25.15);
       }
-    }
-
-    // Always consume the deterministic variance draw, even when the shift was
-    // already closed on an earlier seed run, so the next run plans the same data.
-    const closeVariance = isToday ? 0 : round2((random() - 0.5) * 1.6);
-
-    if (!isToday && existingShift === null && shift.status === 'OPEN') {
-      const openingCash = Number(shift.openingCash);
-      const expectedCash = round2(openingCash + cashReceived - changeTotal + cashIn - cashOut);
-      const actualCash = round2(expectedCash + closeVariance);
-
-      await prisma.shift.update({
-        where: { id: shift.id },
-        data: {
-          status: 'CLOSED',
-          closedAt: closeTarget,
-          closedBy: managerId,
-          expectedCash: money(expectedCash),
-          actualCash: money(actualCash),
-          cashDifference: money(closeVariance),
-        },
-      });
     }
   }
 
@@ -2004,7 +1914,6 @@ async function seedCoffeeShopData(input: {
           refundNumber,
           saleId: refundCandidate.id,
           storeId: refundCandidate.storeId,
-          shiftId: refundCandidate.shiftId,
           cashierId: refundCandidate.cashierId,
           reason: 'Customer ordered the wrong drink size',
           refundAmount: money(refundAmount),
@@ -2096,13 +2005,7 @@ async function seedCoffeeShopData(input: {
   }
 
   // -------------------------------------------------------------- held sales
-  const openShift = await prisma.shift.findFirst({
-    where: { storeId, status: 'OPEN' },
-    orderBy: { openedAt: 'desc' },
-    select: { id: true, registerId: true, cashierId: true },
-  });
-
-  if (openShift) {
+  {
     const heldDefinitions = [
       {
         note: 'SEED-HELD-1 — Oat milk latte and almond croissant for pickup',
@@ -2139,9 +2042,8 @@ async function seedCoffeeShopData(input: {
       await prisma.heldSale.create({
         data: {
           storeId,
-          registerId: openShift.registerId,
-          shiftId: openShift.id,
-          cashierId: openShift.cashierId,
+          registerId: registerFront.id,
+          cashierId,
           customerId: walkInCustomer?.id ?? null,
           items: heldItems as unknown as Prisma.InputJsonValue,
           note: definition.note,
@@ -2240,6 +2142,8 @@ async function main(): Promise<void> {
       create: permission,
     });
   }
+
+  await prisma.permission.deleteMany({ where: { module: 'SHIFTS' } });
 
   const permissionIdByCode = new Map(
     (

@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/auth.js';
-import { assertStoreAccess, hasAllStoreAccess, hasPermission } from '../../utils/access.js';
+import { assertStoreAccess, hasAllStoreAccess } from '../../utils/access.js';
 import { AppError } from '../../utils/app-error.js';
 import { recordAudit } from '../../utils/audit.js';
 import { paginatedResponse, paginationArgs } from '../../utils/pagination.js';
@@ -41,7 +41,6 @@ const refundDetail = {
     },
   },
   store: { select: { id: true, name: true, code: true } },
-  shift: { select: { id: true, shiftNumber: true, status: true } },
   cashier: { select: userSummary },
   items: {
     include: {
@@ -81,7 +80,6 @@ export async function listRefunds(actor: AuthUser, query: RefundListQuery) {
     ...(hasAllStoreAccess(actor) ? {} : { storeId: { in: actor.storeIds } }),
     ...(query.storeId ? { storeId: query.storeId } : {}),
     ...(query.saleId ? { saleId: query.saleId } : {}),
-    ...(query.shiftId ? { shiftId: query.shiftId } : {}),
     ...(query.status ? { status: query.status } : {}),
     ...(query.refundFrom || query.refundTo
       ? {
@@ -132,20 +130,6 @@ export async function createRefund(actor: AuthUser, input: CreateRefundInput, ip
   assertStoreAccess(actor, sale.storeId);
   assertRefundableSaleStatus(sale.status);
 
-  const shift = await prisma.shift.findFirst({
-    where: { registerId: sale.registerId, status: 'OPEN' },
-    select: { id: true, cashierId: true },
-    orderBy: { openedAt: 'desc' },
-  });
-
-  if (!shift) {
-    throw new AppError(409, 'An open cashier shift is required', 'NO_OPEN_SHIFT');
-  }
-
-  if (shift.cashierId !== actor.id && !hasPermission(actor, 'shifts.manage')) {
-    throw new AppError(403, 'You are not the cashier for this open shift', 'FORBIDDEN');
-  }
-
   const saleItemIds = input.items.map((item) => item.saleItemId);
 
   if (new Set(saleItemIds).size !== saleItemIds.length) {
@@ -192,7 +176,6 @@ export async function createRefund(actor: AuthUser, input: CreateRefundInput, ip
       refundNumber: generateDocumentNumber('REF'),
       saleId: sale.id,
       storeId: sale.storeId,
-      shiftId: shift.id,
       cashierId: actor.id,
       reason: input.reason,
       refundAmount: refundAmount.toDecimalPlaces(2),

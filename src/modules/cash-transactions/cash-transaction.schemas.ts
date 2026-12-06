@@ -9,7 +9,8 @@ const positiveMoneySchema = moneySchema.refine(
 
 export const createCashTransactionSchema = z
   .object({
-    shiftId: uuidSchema.optional(),
+    storeId: uuidSchema,
+    registerId: uuidSchema.optional(),
     type: z.enum(['CASH_IN', 'CASH_OUT']),
     amount: positiveMoneySchema,
     reason: z.string().trim().min(1, 'Reason is required').max(500),
@@ -20,8 +21,8 @@ export const createCashTransactionSchema = z
 export const cashTransactionListQuerySchema = z
   .object({
     ...paginationFields,
-    shiftId: uuidSchema.optional(),
     storeId: uuidSchema.optional(),
+    registerId: uuidSchema.optional(),
     type: z.enum(['CASH_IN', 'CASH_OUT']).optional(),
     createdBy: uuidSchema.optional(),
     createdFrom: z.coerce.date().optional(),

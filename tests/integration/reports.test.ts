@@ -202,12 +202,6 @@ describeDb('Phase 4 reports and financial management API', () => {
       .send({ settings: { 'app.timezone': 'UTC' } });
     expect(timezone.status).toBe(200);
 
-    const shift = await request(app)
-      .post('/api/v1/shifts/open')
-      .set(bearer(cashierToken))
-      .send({ registerId, openingCash: '100.00' });
-    expect(shift.status).toBe(201);
-
     const discountResponse = await request(app)
       .post('/api/v1/discounts')
       .set(bearer(adminToken))
@@ -286,24 +280,14 @@ describeDb('Phase 4 reports and financial management API', () => {
     const cashIn = await request(app)
       .post('/api/v1/cash-transactions')
       .set(bearer(cashierToken))
-      .send({ type: 'CASH_IN', amount: '10.00', reason: 'Float' });
+      .send({ storeId, registerId, type: 'CASH_IN', amount: '10.00', reason: 'Float' });
     expect(cashIn.status).toBe(201);
 
     const cashOut = await request(app)
       .post('/api/v1/cash-transactions')
       .set(bearer(cashierToken))
-      .send({ type: 'CASH_OUT', amount: '5.00', reason: 'Petty cash' });
+      .send({ storeId, registerId, type: 'CASH_OUT', amount: '5.00', reason: 'Petty cash' });
     expect(cashOut.status).toBe(201);
-
-    const current = await request(app).get('/api/v1/shifts/current').set(bearer(cashierToken));
-    expect(current.status).toBe(200);
-    expect(num(current.body.data.expectedCash)).toBe(153.8);
-
-    const closed = await request(app)
-      .post(`/api/v1/shifts/${current.body.data.id}/close`)
-      .set(bearer(cashierToken))
-      .send({ actualCash: '153.80' });
-    expect(closed.status).toBe(200);
 
     const expenseCategory = await request(app)
       .post('/api/v1/expense-categories')
@@ -467,10 +451,6 @@ describeDb('Phase 4 reports and financial management API', () => {
     expect(num(cashier.cashRefunds)).toBe(19.8);
     expect(num(cashier.netCash)).toBe(48.8);
     expect(num(cashier.refunds)).toBe(19.8);
-    expect(cashier.shiftCount).toBe(1);
-    expect(num(cashier.expectedCash)).toBe(153.8);
-    expect(num(cashier.actualCash)).toBe(153.8);
-    expect(num(cashier.cashDifference)).toBe(0);
 
     const financial = await request(app)
       .get(
@@ -498,8 +478,6 @@ describeDb('Phase 4 reports and financial management API', () => {
     expect(num(summary.expenses)).toBe(15);
     expect(num(summary.cashIn)).toBe(10);
     expect(num(summary.cashOut)).toBe(5);
-    expect(num(summary.openingCash)).toBe(100);
-    expect(num(summary.expectedCashBalance)).toBe(153.8);
     expect(num(summary.cogs)).toBe(20);
     expect(num(summary.grossProfit)).toBe(27);
     expect(num(summary.netProfit)).toBe(12);

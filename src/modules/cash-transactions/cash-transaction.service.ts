@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/auth.js';
-import { assertStoreAccess, hasAllStoreAccess, hasPermission } from '../../utils/access.js';
+import { assertStoreAccess, hasAllStoreAccess } from '../../utils/access.js';
 import { AppError } from '../../utils/app-error.js';
 import { recordAudit } from '../../utils/audit.js';
 import { paginatedResponse, paginationArgs } from '../../utils/pagination.js';
@@ -12,16 +12,8 @@ import type {
 } from './cash-transaction.schemas.js';
 
 const cashTransactionDetail = {
-  shift: {
-    select: {
-      id: true,
-      shiftNumber: true,
-      storeId: true,
-      status: true,
-      cashierId: true,
-      register: { select: { id: true, name: true, code: true } },
-    },
-  },
+  store: { select: { id: true, name: true, code: true } },
+  register: { select: { id: true, name: true, code: true } },
   createdByUser: { select: userSummary },
 } satisfies Prisma.CashTransactionInclude;
 
@@ -31,7 +23,8 @@ export async function listCashTransactions(actor: AuthUser, query: CashTransacti
   }
 
   const where: Prisma.CashTransactionWhereInput = {
-    ...(query.shiftId ? { shiftId: query.shiftId } : {}),
+    ...(query.storeId ? { storeId: query.storeId } : {}),
+    ...(query.registerId ? { registerId: query.registerId } : {}),
     ...(query.type ? { type: query.type } : {}),
     ...(query.createdBy ? { createdBy: query.createdBy } : {}),
     ...(query.createdFrom || query.createdTo
@@ -42,8 +35,7 @@ export async function listCashTransactions(actor: AuthUser, query: CashTransacti
           },
         }
       : {}),
-    ...(hasAllStoreAccess(actor) ? {} : { shift: { is: { storeId: { in: actor.storeIds } } } }),
-    ...(query.storeId ? { shift: { is: { storeId: query.storeId } } } : {}),
+    ...(hasAllStoreAccess(actor) ? {} : { storeId: { in: actor.storeIds } }),
     ...(query.search
       ? {
           OR: [
@@ -80,7 +72,7 @@ export async function getCashTransaction(actor: AuthUser, id: string) {
     throw new AppError(404, 'Cash transaction not found', 'NOT_FOUND');
   }
 
-  assertStoreAccess(actor, transaction.shift.storeId);
+  assertStoreAccess(actor, transaction.storeId);
   return transaction;
 }
 
@@ -89,35 +81,45 @@ export async function createCashTransaction(
   input: CreateCashTransactionInput,
   ipAddress?: string,
 ) {
-  const shift = input.shiftId
-    ? await prisma.shift.findUnique({
-        where: { id: input.shiftId },
-        select: { id: true, storeId: true, cashierId: true, status: true, shiftNumber: true },
-      })
-    : await prisma.shift.findFirst({
-        where: { cashierId: actor.id, status: 'OPEN' },
-        select: { id: true, storeId: true, cashierId: true, status: true, shiftNumber: true },
-        orderBy: { openedAt: 'desc' },
-      });
+  assertStoreAccess(actor, input.storeId);
 
-  if (!shift) {
-    throw new AppError(409, 'An open cashier shift is required', 'NO_OPEN_SHIFT');
+  const store = await prisma.store.findUnique({
+    where: { id: input.storeId },
+    select: { id: true, isActive: true },
+  });
+
+  if (!store) {
+    throw new AppError(404, 'Store not found', 'NOT_FOUND');
   }
 
-  assertStoreAccess(actor, shift.storeId);
-
-  if (shift.status !== 'OPEN') {
-    throw new AppError(409, 'Cash transactions require an open shift', 'SHIFT_CLOSED');
+  if (!store.isActive) {
+    throw new AppError(400, 'Store is inactive', 'STORE_INACTIVE');
   }
 
-  if (shift.cashierId !== actor.id && !hasPermission(actor, 'shifts.manage')) {
-    throw new AppError(403, 'You cannot modify another cashier shift', 'FORBIDDEN');
+  if (input.registerId) {
+    const register = await prisma.register.findUnique({
+      where: { id: input.registerId },
+      select: { id: true, storeId: true, isActive: true },
+    });
+
+    if (!register) {
+      throw new AppError(400, 'Register does not exist', 'INVALID_REGISTER');
+    }
+
+    if (register.storeId !== store.id) {
+      throw new AppError(400, 'Register does not belong to the store', 'REGISTER_STORE_MISMATCH');
+    }
+
+    if (!register.isActive) {
+      throw new AppError(400, 'Register is inactive', 'REGISTER_INACTIVE');
+    }
   }
 
   const transaction = await prisma.cashTransaction.create({
     data: {
       transactionNumber: generateDocumentNumber(input.type === 'CASH_IN' ? 'CIN' : 'COUT'),
-      shiftId: shift.id,
+      storeId: store.id,
+      registerId: input.registerId,
       type: input.type,
       amount: input.amount,
       reason: input.reason,
@@ -129,7 +131,7 @@ export async function createCashTransaction(
 
   await recordAudit({
     actorId: actor.id,
-    storeId: shift.storeId,
+    storeId: store.id,
     action: input.type === 'CASH_IN' ? 'cash_in' : 'cash_out',
     module: 'cash-transactions',
     entityType: 'CashTransaction',

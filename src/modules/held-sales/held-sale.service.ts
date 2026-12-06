@@ -17,7 +17,6 @@ import type {
 const heldSaleDetail = {
   store: { select: { id: true, name: true, code: true } },
   register: { select: { id: true, name: true, code: true } },
-  shift: { select: { id: true, shiftNumber: true, status: true } },
   cashier: { select: userSummary },
   customer: { select: { id: true, name: true, code: true, phone: true } },
 } satisfies Prisma.HeldSaleInclude;
@@ -92,7 +91,6 @@ export async function listHeldSales(actor: AuthUser, query: HeldSaleListQuery) {
     ...(hasAllStoreAccess(actor) ? {} : { storeId: { in: actor.storeIds } }),
     ...(query.storeId ? { storeId: query.storeId } : {}),
     ...(query.registerId ? { registerId: query.registerId } : {}),
-    ...(query.shiftId ? { shiftId: query.shiftId } : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
     ...(query.status ? { status: query.status } : {}),
     ...(canViewAll
@@ -164,19 +162,6 @@ export async function createHeldSale(
     throw new AppError(400, 'Register is inactive', 'REGISTER_INACTIVE');
   }
 
-  const shift = await prisma.shift.findFirst({
-    where: { registerId: register.id, status: 'OPEN' },
-    select: { id: true, cashierId: true },
-  });
-
-  if (!shift) {
-    throw new AppError(409, 'An open cashier shift is required', 'NO_OPEN_SHIFT');
-  }
-
-  if (shift.cashierId !== actor.id && !hasPermission(actor, 'shifts.manage')) {
-    throw new AppError(403, 'You are not the cashier for this open shift', 'FORBIDDEN');
-  }
-
   if (input.customerId) {
     await assertCustomer(input.customerId);
   }
@@ -187,7 +172,6 @@ export async function createHeldSale(
     data: {
       storeId: input.storeId,
       registerId: register.id,
-      shiftId: shift.id,
       cashierId: actor.id,
       customerId: input.customerId,
       items: serializeItems(input.items),

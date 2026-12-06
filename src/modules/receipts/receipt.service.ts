@@ -22,7 +22,6 @@ export async function getReceipt(actor: AuthUser, saleId: string, query: Receipt
         },
       },
       register: { select: { id: true, name: true, code: true } },
-      shift: { select: { id: true, shiftNumber: true } },
       cashier: { select: { id: true, name: true, username: true } },
       voidedByUser: { select: { id: true, name: true, username: true } },
       customer: { select: { id: true, name: true, code: true, phone: true, email: true } },
@@ -51,7 +50,6 @@ export async function getReceipt(actor: AuthUser, saleId: string, query: Receipt
     store: sale.store,
     cashier: sale.cashier,
     register: sale.register,
-    shift: sale.shift,
     customer: sale.customer,
     items: sale.items.map((item) => ({
       productName: item.productName,

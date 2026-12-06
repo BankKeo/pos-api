@@ -24,7 +24,6 @@ export const refundListQuerySchema = z
     ...paginationFields,
     saleId: uuidSchema.optional(),
     storeId: uuidSchema.optional(),
-    shiftId: uuidSchema.optional(),
     status: z.enum(['DRAFT', 'COMPLETED', 'CANCELLED']).optional(),
     refundFrom: z.coerce.date().optional(),
     refundTo: z.coerce.date().optional(),

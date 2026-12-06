@@ -13,7 +13,7 @@ import type {
 
 const registerDetail = {
   store: { select: { id: true, name: true, code: true } },
-  _count: { select: { shifts: true, sales: true } },
+  _count: { select: { sales: true } },
 } satisfies Prisma.RegisterInclude;
 
 async function findRegister(actor: AuthUser, id: string) {
@@ -177,13 +177,13 @@ export async function setRegisterActive(
 export async function deleteRegister(actor: AuthUser, id: string, ipAddress?: string) {
   const existing = await findRegister(actor, id);
 
-  const [shifts, sales, heldSales] = await Promise.all([
-    prisma.shift.count({ where: { registerId: id } }),
+  const [sales, heldSales, cashTransactions] = await Promise.all([
     prisma.sale.count({ where: { registerId: id } }),
     prisma.heldSale.count({ where: { registerId: id } }),
+    prisma.cashTransaction.count({ where: { registerId: id } }),
   ]);
 
-  if (shifts + sales + heldSales > 0) {
+  if (sales + heldSales + cashTransactions > 0) {
     throw new AppError(
       409,
       'Register has transaction history. Deactivate it instead of deleting it.',

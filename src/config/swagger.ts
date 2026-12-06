@@ -898,44 +898,6 @@ const resourceSchemas = {
       ...timestamps,
     },
   },
-  ShiftOpenInput: {
-    type: 'object',
-    required: ['registerId', 'openingCash'],
-    properties: {
-      registerId: scalar('string', { format: 'uuid' }),
-      openingCash: scalar('string', { example: '100.00' }),
-      note: nullableString(2000),
-    },
-  },
-  ShiftCloseInput: {
-    type: 'object',
-    required: ['actualCash'],
-    properties: {
-      actualCash: scalar('string', { example: '110.00' }),
-      note: nullableString(2000),
-    },
-  },
-  Shift: {
-    type: 'object',
-    properties: {
-      id: scalar('string', { format: 'uuid' }),
-      shiftNumber: scalar('string'),
-      storeId: scalar('string', { format: 'uuid' }),
-      registerId: scalar('string', { format: 'uuid' }),
-      cashierId: scalar('string', { format: 'uuid' }),
-      openedAt: scalar('string', { format: 'date-time' }),
-      closedAt: scalar('string', { format: 'date-time', nullable: true }),
-      openingCash: scalar('string'),
-      expectedCash: scalar('string'),
-      actualCash: scalar('string', { nullable: true }),
-      cashDifference: scalar('string', { nullable: true }),
-      status: scalar('string', { enum: ['OPEN', 'CLOSED'] }),
-      note: nullableString(2000),
-      closedBy: scalar('string', { format: 'uuid', nullable: true }),
-      register: { $ref: '#/components/schemas/Register' },
-      ...timestamps,
-    },
-  },
   SaleInput: {
     type: 'object',
     required: ['storeId', 'registerId', 'items', 'payments'],
@@ -1010,7 +972,6 @@ const resourceSchemas = {
       saleNumber: scalar('string'),
       storeId: scalar('string', { format: 'uuid' }),
       registerId: scalar('string', { format: 'uuid' }),
-      shiftId: scalar('string', { format: 'uuid' }),
       cashierId: scalar('string', { format: 'uuid' }),
       customerId: scalar('string', { format: 'uuid', nullable: true }),
       warehouseId: scalar('string', { format: 'uuid' }),
@@ -1115,7 +1076,6 @@ const resourceSchemas = {
       refundNumber: scalar('string'),
       saleId: scalar('string', { format: 'uuid' }),
       storeId: scalar('string', { format: 'uuid' }),
-      shiftId: scalar('string', { format: 'uuid' }),
       cashierId: scalar('string', { format: 'uuid' }),
       reason: scalar('string'),
       refundAmount: scalar('string'),
@@ -1153,9 +1113,10 @@ const resourceSchemas = {
   },
   CashTransactionInput: {
     type: 'object',
-    required: ['type', 'amount', 'reason'],
+    required: ['storeId', 'type', 'amount', 'reason'],
     properties: {
-      shiftId: scalar('string', { format: 'uuid' }),
+      storeId: scalar('string', { format: 'uuid' }),
+      registerId: scalar('string', { format: 'uuid' }),
       type: scalar('string', { enum: ['CASH_IN', 'CASH_OUT'] }),
       amount: scalar('string', { example: '20.00' }),
       reason: scalar('string', { maxLength: 500 }),
@@ -1167,7 +1128,8 @@ const resourceSchemas = {
     properties: {
       id: scalar('string', { format: 'uuid' }),
       transactionNumber: scalar('string'),
-      shiftId: scalar('string', { format: 'uuid' }),
+      storeId: scalar('string', { format: 'uuid' }),
+      registerId: scalar('string', { format: 'uuid', nullable: true }),
       type: scalar('string', { enum: ['CASH_IN', 'CASH_OUT'] }),
       amount: scalar('string'),
       reason: scalar('string'),
@@ -1214,7 +1176,6 @@ const resourceSchemas = {
       id: scalar('string', { format: 'uuid' }),
       storeId: scalar('string', { format: 'uuid' }),
       registerId: scalar('string', { format: 'uuid' }),
-      shiftId: scalar('string', { format: 'uuid', nullable: true }),
       cashierId: scalar('string', { format: 'uuid' }),
       customerId: scalar('string', { format: 'uuid', nullable: true }),
       items: { type: 'array', items: { type: 'object', additionalProperties: true } },
@@ -1329,10 +1290,6 @@ const resourceSchemas = {
       netCash: scalar('string'),
       refunds: scalar('string'),
       refundCount: scalar('integer'),
-      shiftCount: scalar('integer'),
-      expectedCash: scalar('string'),
-      actualCash: scalar('string'),
-      cashDifference: scalar('string'),
     },
   },
   RefundReport: {
@@ -1393,8 +1350,6 @@ const resourceSchemas = {
       expenses: scalar('string'),
       cashIn: scalar('string'),
       cashOut: scalar('string'),
-      openingCash: scalar('string'),
-      expectedCashBalance: scalar('string'),
       cogs: scalar('string'),
       grossProfit: scalar('string'),
       netProfit: scalar('string'),
@@ -1888,54 +1843,6 @@ const posPaths = {
       { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
     ],
   }),
-  '/api/v1/shifts/open': {
-    post: {
-      tags: ['Shifts'],
-      summary: 'Open a cashier shift',
-      security: bearerSecurity,
-      requestBody: bodyOf('ShiftOpenInput'),
-      responses: { 201: dataResponse('Shift'), ...errorResponses },
-    },
-  },
-  '/api/v1/shifts': {
-    get: {
-      tags: ['Shifts'],
-      summary: 'List cashier shifts',
-      security: bearerSecurity,
-      parameters: [
-        ...listParameters,
-        { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'registerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'cashierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'status', in: 'query', schema: { type: 'string', enum: ['OPEN', 'CLOSED'] } },
-      ],
-      responses: { 200: listResponse('Shift'), ...errorResponses },
-    },
-  },
-  '/api/v1/shifts/current': {
-    get: {
-      tags: ['Shifts'],
-      summary: 'Get the current open shift for the authenticated cashier',
-      security: bearerSecurity,
-      responses: { 200: dataResponse('Shift'), ...errorResponses },
-    },
-  },
-  '/api/v1/shifts/{id}': {
-    get: {
-      tags: ['Shifts'],
-      summary: 'Get a cashier shift',
-      security: bearerSecurity,
-      parameters: [idParameter],
-      responses: { 200: dataResponse('Shift'), ...errorResponses },
-    },
-  },
-  ...inventoryActionPath(
-    '/api/v1/shifts',
-    'close',
-    'Shifts',
-    'Close a cashier shift and reconcile cash',
-    'Shift',
-  ),
   '/api/v1/sales': {
     get: {
       tags: ['Sales'],
@@ -1945,7 +1852,6 @@ const posPaths = {
         ...listParameters,
         { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'registerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'shiftId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'cashierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'customerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         {
@@ -2084,7 +1990,6 @@ const posPaths = {
         ...listParameters,
         { name: 'saleId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'shiftId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         {
           name: 'status',
           in: 'query',
@@ -2142,7 +2047,6 @@ const posPaths = {
       security: bearerSecurity,
       parameters: [
         ...listParameters,
-        { name: 'shiftId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'type', in: 'query', schema: { type: 'string', enum: ['CASH_IN', 'CASH_OUT'] } },
         { name: 'createdBy', in: 'query', schema: { type: 'string', format: 'uuid' } },
@@ -2175,7 +2079,6 @@ const posPaths = {
         ...listParameters,
         { name: 'storeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'registerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
-        { name: 'shiftId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'cashierId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'customerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         {
@@ -2486,7 +2389,6 @@ export const openApiDocument = {
     { name: 'Stock Transfers', description: 'Warehouse-to-warehouse stock transfers' },
     { name: 'Stock Counts', description: 'Physical stock counts' },
     { name: 'Registers', description: 'POS terminals and cash registers' },
-    { name: 'Shifts', description: 'Cashier shifts and cash reconciliation' },
     { name: 'Sales', description: 'POS sales and checkout' },
     { name: 'Payments', description: 'Sale payments' },
     { name: 'Discounts', description: 'Sale and item discounts' },

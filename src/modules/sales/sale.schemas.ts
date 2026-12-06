@@ -67,7 +67,6 @@ export const saleListQuerySchema = z
     ...paginationFields,
     storeId: uuidSchema.optional(),
     registerId: uuidSchema.optional(),
-    shiftId: uuidSchema.optional(),
     cashierId: uuidSchema.optional(),
     customerId: uuidSchema.optional(),
     status: z.enum(['DRAFT', 'COMPLETED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED']).optional(),

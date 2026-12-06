@@ -60,11 +60,6 @@ enum StockCountStatus {
   CANCELLED
 }
 
-enum ShiftStatus {
-  OPEN
-  CLOSED
-}
-
 enum SaleStatus {
   DRAFT
   COMPLETED
@@ -126,18 +121,18 @@ model Store {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  users          UserStore[]
-  defaultUsers   User[]          @relation("UserDefaultStore")
-  settings       StoreSetting[]
-  auditLogs      AuditLog[]
-  warehouses     Warehouse[]
-  purchaseOrders PurchaseOrder[]
-  registers      Register[]
-  shifts         Shift[]
-  sales          Sale[]
-  refunds        Refund[]
-  heldSales      HeldSale[]
-  expenses       Expense[]
+  users            UserStore[]
+  defaultUsers     User[]            @relation("UserDefaultStore")
+  settings         StoreSetting[]
+  auditLogs        AuditLog[]
+  warehouses       Warehouse[]
+  purchaseOrders   PurchaseOrder[]
+  registers        Register[]
+  sales            Sale[]
+  refunds          Refund[]
+  heldSales        HeldSale[]
+  cashTransactions CashTransaction[]
+  expenses         Expense[]
 
   @@index([name])
   @@map("stores")
@@ -173,8 +168,6 @@ model User {
   stockCounts            StockCount[]      @relation("StockCountCreatedBy")
   approvedStockCounts    StockCount[]      @relation("StockCountApprovedBy")
 
-  cashierShifts    Shift[]           @relation("ShiftCashier")
-  closedShifts     Shift[]           @relation("ShiftClosedBy")
   sales            Sale[]            @relation("SaleCashier")
   voidedSales      Sale[]            @relation("SaleVoidedBy")
   refunds          Refund[]          @relation("RefundCashier")
@@ -781,50 +774,14 @@ model Register {
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
 
-  shifts    Shift[]
-  sales     Sale[]
-  heldSales HeldSale[]
+  sales            Sale[]
+  heldSales        HeldSale[]
+  cashTransactions CashTransaction[]
 
   @@unique([storeId, code])
   @@index([storeId])
   @@index([name])
   @@map("registers")
-}
-
-model Shift {
-  id             String      @id @default(uuid()) @db.Uuid
-  shiftNumber    String      @unique
-  storeId        String      @db.Uuid
-  registerId     String      @db.Uuid
-  cashierId      String      @db.Uuid
-  openedAt       DateTime    @default(now())
-  closedAt       DateTime?
-  openingCash    Decimal     @db.Decimal(14, 2)
-  expectedCash   Decimal?    @db.Decimal(14, 2)
-  actualCash     Decimal?    @db.Decimal(14, 2)
-  cashDifference Decimal?    @db.Decimal(14, 2)
-  status         ShiftStatus @default(OPEN)
-  note           String?
-  closedBy       String?     @db.Uuid
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-
-  store            Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  register         Register          @relation(fields: [registerId], references: [id], onDelete: Restrict)
-  cashier          User              @relation("ShiftCashier", fields: [cashierId], references: [id], onDelete: Restrict)
-  closedByUser     User?             @relation("ShiftClosedBy", fields: [closedBy], references: [id], onDelete: SetNull)
-  sales            Sale[]
-  voidedSales      Sale[]            @relation("SaleVoidShift")
-  cashTransactions CashTransaction[]
-  refunds          Refund[]
-  heldSales        HeldSale[]
-
-  @@index([storeId])
-  @@index([registerId])
-  @@index([cashierId])
-  @@index([status])
-  @@index([openedAt])
-  @@map("shifts")
 }
 
 model Sale {
@@ -833,7 +790,6 @@ model Sale {
   idempotencyKey String?    @unique
   storeId        String     @db.Uuid
   registerId     String     @db.Uuid
-  shiftId        String     @db.Uuid
   cashierId      String     @db.Uuid
   customerId     String?    @db.Uuid
   warehouseId    String     @db.Uuid
@@ -852,14 +808,11 @@ model Sale {
   voidedAt       DateTime?
   voidedBy       String?    @db.Uuid
   voidReason     String?
-  voidShiftId    String?    @db.Uuid
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
   store        Store      @relation(fields: [storeId], references: [id], onDelete: Restrict)
   register     Register   @relation(fields: [registerId], references: [id], onDelete: Restrict)
-  shift        Shift      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
-  voidShift    Shift?     @relation("SaleVoidShift", fields: [voidShiftId], references: [id], onDelete: SetNull)
   cashier      User       @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
   voidedByUser User?      @relation("SaleVoidedBy", fields: [voidedBy], references: [id], onDelete: SetNull)
   customer     Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -872,7 +825,6 @@ model Sale {
   @@index([storeId, soldAt])
   @@index([storeId, status, soldAt])
   @@index([registerId])
-  @@index([shiftId])
   @@index([cashierId])
   @@index([customerId])
   @@index([status])
@@ -960,7 +912,6 @@ model Refund {
   refundNumber  String        @unique
   saleId        String        @db.Uuid
   storeId       String        @db.Uuid
-  shiftId       String        @db.Uuid
   cashierId     String        @db.Uuid
   reason        String
   refundAmount  Decimal       @db.Decimal(14, 2)
@@ -971,14 +922,12 @@ model Refund {
 
   sale    Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
   store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  shift   Shift        @relation(fields: [shiftId], references: [id], onDelete: Restrict)
   cashier User         @relation("RefundCashier", fields: [cashierId], references: [id], onDelete: Restrict)
   items   RefundItem[]
 
   @@index([saleId])
   @@index([storeId])
   @@index([storeId, status, refundedAt])
-  @@index([shiftId])
   @@index([status])
   @@index([createdAt])
   @@map("refunds")
@@ -1007,7 +956,8 @@ model RefundItem {
 model CashTransaction {
   id                String              @id @default(uuid()) @db.Uuid
   transactionNumber String              @unique
-  shiftId           String              @db.Uuid
+  storeId           String              @db.Uuid
+  registerId        String?             @db.Uuid
   type              CashTransactionType
   amount            Decimal             @db.Decimal(14, 2)
   reason            String
@@ -1015,10 +965,12 @@ model CashTransaction {
   createdBy         String              @db.Uuid
   createdAt         DateTime            @default(now())
 
-  shift         Shift @relation(fields: [shiftId], references: [id], onDelete: Restrict)
-  createdByUser User  @relation("CashTransactionCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  store         Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  register      Register? @relation(fields: [registerId], references: [id], onDelete: SetNull)
+  createdByUser User      @relation("CashTransactionCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
 
-  @@index([shiftId])
+  @@index([storeId])
+  @@index([registerId])
   @@index([type])
   @@index([createdAt])
   @@map("cash_transactions")
@@ -1028,7 +980,6 @@ model HeldSale {
   id         String         @id @default(uuid()) @db.Uuid
   storeId    String         @db.Uuid
   registerId String         @db.Uuid
-  shiftId    String?        @db.Uuid
   cashierId  String         @db.Uuid
   customerId String?        @db.Uuid
   items      Json
@@ -1039,13 +990,11 @@ model HeldSale {
 
   store    Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
   register Register  @relation(fields: [registerId], references: [id], onDelete: Restrict)
-  shift    Shift?    @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   cashier  User      @relation("HeldSaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
   customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([storeId])
   @@index([registerId])
-  @@index([shiftId])
   @@index([cashierId])
   @@index([status])
   @@index([createdAt])

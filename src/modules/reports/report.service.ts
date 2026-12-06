@@ -885,7 +885,7 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
     ...(query.cashierId ? [Prisma.sql`r."cashierId" = ${query.cashierId}::uuid`] : []),
   ]);
 
-  const [salesRows, cashRows, refundRows, shiftRows] = await Promise.all([
+  const [salesRows, cashRows, refundRows] = await Promise.all([
     prisma.$queryRaw<
       Array<{
         cashierId: string;
@@ -941,28 +941,6 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
       WHERE ${refundWhere}
       GROUP BY r."cashierId"
     `,
-    prisma.$queryRaw<
-      Array<{
-        cashierId: string;
-        shiftCount: unknown;
-        expectedCash: unknown;
-        actualCash: unknown;
-        cashDifference: unknown;
-      }>
-    >`
-      SELECT
-        sh."cashierId" AS "cashierId",
-        COUNT(*)::int AS "shiftCount",
-        COALESCE(SUM(sh."expectedCash"), 0) AS "expectedCash",
-        COALESCE(SUM(sh."actualCash"), 0) AS "actualCash",
-        COALESCE(SUM(sh."cashDifference"), 0) AS "cashDifference"
-      FROM shifts sh
-      WHERE ${storeScopeSql(actor, query.storeId, 'sh')}
-        AND ${dateRangeSql(Prisma.sql`sh."openedAt"`, range)}
-        AND sh.status = 'CLOSED'
-        ${query.cashierId ? Prisma.sql`AND sh."cashierId" = ${query.cashierId}::uuid` : Prisma.sql``}
-      GROUP BY sh."cashierId"
-    `,
   ]);
 
   const rows = new Map<
@@ -980,10 +958,6 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
       refunds: Prisma.Decimal;
       refundCount: number;
       cashRefunds: Prisma.Decimal;
-      shiftCount: number;
-      expectedCash: Prisma.Decimal;
-      actualCash: Prisma.Decimal;
-      cashDifference: Prisma.Decimal;
     }
   >();
 
@@ -1009,10 +983,6 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
       refunds: new Prisma.Decimal(0),
       refundCount: 0,
       cashRefunds: new Prisma.Decimal(0),
-      shiftCount: 0,
-      expectedCash: new Prisma.Decimal(0),
-      actualCash: new Prisma.Decimal(0),
-      cashDifference: new Prisma.Decimal(0),
     };
 
     rows.set(cashierId, created);
@@ -1037,14 +1007,6 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
     target.refunds = decimalValue(row.refunds);
     target.refundCount = intValue(row.refundCount);
     target.cashRefunds = decimalValue(row.cashRefunds);
-  }
-
-  for (const row of shiftRows) {
-    const target = ensure(row.cashierId);
-    target.shiftCount = intValue(row.shiftCount);
-    target.expectedCash = decimalValue(row.expectedCash);
-    target.actualCash = decimalValue(row.actualCash);
-    target.cashDifference = decimalValue(row.cashDifference);
   }
 
   const missingIds = [...rows.values()].filter((row) => !row.name).map((row) => row.cashierId);
@@ -1087,10 +1049,6 @@ export async function getCashierReport(actor: AuthUser, query: CashierReportQuer
         netCash: money(row.cashReceived.minus(row.changeAmount).minus(row.cashRefunds)),
         refunds: money(row.refunds),
         refundCount: row.refundCount,
-        shiftCount: row.shiftCount,
-        expectedCash: money(row.expectedCash),
-        actualCash: money(row.actualCash),
-        cashDifference: money(row.cashDifference),
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -1382,7 +1340,6 @@ interface DailySummaryAccumulator {
   expenses: Prisma.Decimal;
   cashIn: Prisma.Decimal;
   cashOut: Prisma.Decimal;
-  openingCash: Prisma.Decimal;
 }
 
 export async function getDailyFinancialSummary(actor: AuthUser, query: DailySummaryQuery) {
@@ -1393,8 +1350,7 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
   const refundWhere = refundFilters(actor, query, range);
   const storeWhere = storeScopeSql(actor, query.storeId, 'e');
 
-  const [salesRows, cogsRows, refundRows, paymentRows, expenseRows, cashRows, shiftRows] =
-    await Promise.all([
+  const [salesRows, cogsRows, refundRows, paymentRows, expenseRows, cashRows] = await Promise.all([
       prisma.$queryRaw<
         Array<{
           storeId: string;
@@ -1476,24 +1432,13 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
       `,
       prisma.$queryRaw<Array<{ storeId: string; date: string; cashIn: unknown; cashOut: unknown }>>`
         SELECT
-          sh."storeId" AS "storeId",
+          ct."storeId" AS "storeId",
           TO_CHAR(ct."createdAt" AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS date,
           COALESCE(SUM(CASE WHEN ct.type = 'CASH_IN' THEN ct."amount" ELSE 0 END), 0) AS "cashIn",
           COALESCE(SUM(CASE WHEN ct.type = 'CASH_OUT' THEN ct."amount" ELSE 0 END), 0) AS "cashOut"
         FROM cash_transactions ct
-        JOIN shifts sh ON sh.id = ct."shiftId"
-        WHERE ${storeScopeSql(actor, query.storeId, 'sh')}
+        WHERE ${storeScopeSql(actor, query.storeId, 'ct')}
           AND ${dateRangeSql(Prisma.sql`ct."createdAt"`, range)}
-        GROUP BY 1, 2
-      `,
-      prisma.$queryRaw<Array<{ storeId: string; date: string; openingCash: unknown }>>`
-        SELECT
-          sh."storeId" AS "storeId",
-          TO_CHAR(sh."openedAt" AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS date,
-          COALESCE(SUM(sh."openingCash"), 0) AS "openingCash"
-        FROM shifts sh
-        WHERE ${storeScopeSql(actor, query.storeId, 'sh')}
-          AND ${dateRangeSql(Prisma.sql`sh."openedAt"`, range)}
         GROUP BY 1, 2
       `,
     ]);
@@ -1529,7 +1474,6 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
       expenses: new Prisma.Decimal(0),
       cashIn: new Prisma.Decimal(0),
       cashOut: new Prisma.Decimal(0),
-      openingCash: new Prisma.Decimal(0),
     };
 
     rows.set(key, created);
@@ -1582,10 +1526,6 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
     target.cashOut = decimalValue(row.cashOut);
   }
 
-  for (const row of shiftRows) {
-    ensure(row.storeId, row.date).openingCash = decimalValue(row.openingCash);
-  }
-
   const storeIds = [...new Set([...rows.values()].map((row) => row.storeId))];
   const stores = storeIds.length
     ? await prisma.store.findMany({
@@ -1609,12 +1549,6 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
         const revenueExcludingTax = netSales.minus(tax);
         const cogs = row.cogs.minus(row.refundCogs);
         const grossProfit = revenueExcludingTax.minus(cogs);
-        const expectedCashBalance = row.openingCash
-          .plus(row.cashSales)
-          .minus(row.changeAmount)
-          .plus(row.cashIn)
-          .minus(row.cashOut)
-          .minus(row.cashRefunds);
 
         return {
           storeId: row.storeId,
@@ -1633,8 +1567,6 @@ export async function getDailyFinancialSummary(actor: AuthUser, query: DailySumm
           expenses: money(row.expenses),
           cashIn: money(row.cashIn),
           cashOut: money(row.cashOut),
-          openingCash: money(row.openingCash),
-          expectedCashBalance: money(expectedCashBalance),
           cogs: money(cogs),
           grossProfit: money(grossProfit),
           netProfit: money(grossProfit.minus(row.expenses)),
