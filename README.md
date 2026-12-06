@@ -43,7 +43,7 @@ openssl rand -hex 32
 openssl rand -hex 32
 
 # 4. Start PostgreSQL
-docker compose up -d
+docker compose up -d db
 
 # 5. Generate the Prisma client, apply migrations and seed the database
 npm run db:generate
@@ -65,6 +65,43 @@ The seeded administrator credentials come from `SEED_ADMIN_EMAIL`, `SEED_ADMIN_U
 `SEED_ADMIN_PASSWORD` in `.env`. Change them before seeding anything other than a local
 database. The seed also creates the system roles, permissions, default units, global settings
 and a sample store.
+
+## Run with Docker
+
+The included `Dockerfile` builds a production image, and `docker-compose.yml` runs PostgreSQL,
+applies migrations, optionally seeds, and starts the API.
+
+```bash
+# Build and start the full stack (PostgreSQL + migrations/seed + API)
+docker compose up -d --build
+
+# Follow logs or check status
+docker compose logs -f api
+docker compose ps
+
+# Stop everything (keep data)
+docker compose down
+
+# Stop everything and delete the database volume
+docker compose down -v
+```
+
+The API is published on <http://localhost:3000>. The `migrate` service runs
+`prisma migrate deploy` on every start and seeds the database when `SEED_ON_START=true`
+(the default). Set `SEED_ON_START=false` to skip seeding.
+
+Compose reads `.env` for interpolation when present. Useful overrides:
+
+| Variable                                   | Default                 | Description                                   |
+| ------------------------------------------ | ----------------------- | --------------------------------------------- |
+| `API_PORT`                                 | `3000`                  | Host port for the API container               |
+| `POSTGRES_PORT`                            | `5432`                  | Host port for PostgreSQL                      |
+| `SEED_ON_START`                            | `true`                  | Run the seed after migrations                 |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | dev defaults            | Override with real secrets outside local use  |
+| `CORS_ORIGINS`                             | `http://localhost:5173` | Comma-separated browser origins, no wildcards |
+
+For local development, `docker compose up -d db` starts only PostgreSQL; then run the API on
+the host with `npm run dev`.
 
 ## Environment
 

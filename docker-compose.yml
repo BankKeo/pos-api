@@ -1,14 +1,13 @@
 services:
   db:
     image: postgres:17-alpine
-    container_name: coffee-pos-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: coffee_pos
     ports:
-      - '5432:5432'
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - coffee_pos_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +15,50 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # One-off task: apply migrations and (optionally) seed the database.
+  # The API waits for this service to finish successfully.
+  migrate:
+    build:
+      context: .
+      target: build
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/coffee_pos?schema=public
+      SEED_ON_START: ${SEED_ON_START:-true}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@coffee-pos.local}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe123!}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Store Admin}
+      SEED_STORE_CODE: ${SEED_STORE_CODE:-MAIN}
+      SEED_STORE_NAME: ${SEED_STORE_NAME:-Main Store}
+    command: >
+      sh -c "npx prisma migrate deploy &&
+      if [ \"$$SEED_ON_START\" = \"true\" ]; then npx prisma db seed; fi"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/coffee_pos?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-access-secret-change-me-0123456789abcdef}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-refresh-secret-change-me-0123456789abcdef}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - '${API_PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   coffee_pos_pgdata:
